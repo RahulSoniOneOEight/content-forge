@@ -28,7 +28,7 @@ def test_reference_board_then_validate(tmp_path, monkeypatch, capsys):
     run = make_run(tmp_path)
     monkeypatch.setattr(sys, "argv", ["storyboard.py", str(run), "--kind", "reference"])
     assert storyboard.main() == 0
-    plan = json.loads((run / "plan.json").read_text())
+    plan = json.loads((run / "plan.json").read_text(encoding="utf-8"))
     assert [s["storyboard"]["source"] for s in plan["shots"]] == ["pixabay 1", "brand kit K01"]
     assert Image.open(run / "storyboard" / "SH01.png").size == (768, 1344)
     assert (run / "storyboard" / "board.jpg").exists()
@@ -41,7 +41,7 @@ def test_sketch_when_nothing_to_show(tmp_path, monkeypatch):
     (run / "probe" / "A01_1.jpg").unlink()
     monkeypatch.setattr(sys, "argv", ["storyboard.py", str(run), "--kind", "reference", "--shots", "SH01"])
     storyboard.main()
-    sb = json.loads((run / "plan.json").read_text())["shots"][0]["storyboard"]
+    sb = json.loads((run / "plan.json").read_text(encoding="utf-8"))["shots"][0]["storyboard"]
     assert sb["kind"] == "sketch"
 
 
@@ -79,12 +79,12 @@ def comfy():
 
 def test_sdxl_path(tmp_path, monkeypatch, comfy):
     run = make_run(tmp_path)
-    (run / "storyboard" / "prompts.json").write_text(json.dumps({"SH01": "man at a train window", "SH02": "bottle on a table"}))
+    (run / "storyboard" / "prompts.json").write_text(json.dumps({"SH01": "man at a train window", "SH02": "bottle on a table"}), encoding="utf-8")
     monkeypatch.setattr(storyboard, "COMFY_URL", comfy)
     monkeypatch.setattr(storyboard.time, "sleep", lambda s: None)
     monkeypatch.setattr(sys, "argv", ["storyboard.py", str(run), "--kind", "sdxl"])
     assert storyboard.main() == 0
-    plan = json.loads((run / "plan.json").read_text())
+    plan = json.loads((run / "plan.json").read_text(encoding="utf-8"))
     assert {s["storyboard"]["kind"] for s in plan["shots"]} == {"sdxl"}
     wf = FakeComfy.seen[0]
     assert wf["5"]["inputs"]["width"] == 768 and "train window" in wf["6"]["inputs"]["text"]
@@ -92,7 +92,7 @@ def test_sdxl_path(tmp_path, monkeypatch, comfy):
 
 def test_sdxl_needs_every_prompt(tmp_path, monkeypatch, capsys):
     run = make_run(tmp_path)
-    (run / "storyboard" / "prompts.json").write_text(json.dumps({"SH01": "x"}))
+    (run / "storyboard" / "prompts.json").write_text(json.dumps({"SH01": "x"}), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["storyboard.py", str(run), "--kind", "sdxl"])
     assert storyboard.main() == 1
     assert "no prompt for ['SH02']" in capsys.readouterr().out
@@ -103,7 +103,7 @@ def test_render_plan_then_validate(tmp_path, monkeypatch, capsys):
     run = make_run(tmp_path)
     monkeypatch.setattr(sys, "argv", ["storyboard.py", str(run), "--kind", "reference"])
     storyboard.main()
-    md = render_plan.render(run).read_text()
+    md = render_plan.render(run).read_text(encoding="utf-8")
     for part in ("## Shot × layer × asset", "## Assets to source", "## Seconds by route", "![Storyboard]", "needs brand approval"):
         assert part in md
     assert validate.main(run) == 0, capsys.readouterr().out
@@ -115,9 +115,9 @@ def test_render_plan_refreshes_board(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["storyboard.py", str(run), "--kind", "reference"])
     storyboard.main()
     before = (run / "storyboard" / "board.jpg").read_bytes()
-    plan = json.loads((run / "plan.json").read_text())
+    plan = json.loads((run / "plan.json").read_text(encoding="utf-8"))
     plan["version"] = 2
     plan["assets"][0]["route"] = "stock edited"
-    (run / "plan.json").write_text(json.dumps(plan))
+    (run / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
     render_plan.render(run)
     assert (run / "storyboard" / "board.jpg").read_bytes() != before

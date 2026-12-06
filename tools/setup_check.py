@@ -50,8 +50,10 @@ def chrome():
 
 def run(cmd, timeout=60):
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-        return p.returncode, (p.stdout + p.stderr).strip()
+        # bytes then decode: some tools print UTF-8 that the Windows ANSI code page cannot decode
+        p = subprocess.run(cmd, capture_output=True, timeout=timeout)
+        out = (p.stdout or b"") + (p.stderr or b"")
+        return p.returncode, out.decode("utf-8", errors="replace").strip()
     except (OSError, subprocess.TimeoutExpired) as e:
         return 1, str(e)
 

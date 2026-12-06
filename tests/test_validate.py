@@ -18,8 +18,8 @@ def radar(tmp):
     d.mkdir()
     rec = {"idea": IDEA, "audience": "a", "format_platform": "f", "hook": "h", "message_proof": "m", "offer_cta": "o",
            "style_layers": "s", "parameters": ["B01"], "based_on": ["C1-1"]}
-    (d / "recommendations.json").write_text(json.dumps({"recommendations": [rec, rec, rec]}))
-    (d / "creatives.json").write_text(json.dumps({"creatives": [{"id": "C1-1"}, {"id": "C0-1"}]}))
+    (d / "recommendations.json").write_text(json.dumps({"recommendations": [rec, rec, rec]}), encoding="utf-8")
+    (d / "creatives.json").write_text(json.dumps({"creatives": [{"id": "C1-1"}, {"id": "C0-1"}]}), encoding="utf-8")
     return d
 
 
@@ -85,9 +85,9 @@ def write(run, data):
         (run / rel).parent.mkdir(exist_ok=True)
         (run / rel).write_bytes(b"x")
     for name, d in data.items():
-        (run / f"{name}.json").write_text(json.dumps(d))
+        (run / f"{name}.json").write_text(json.dumps(d), encoding="utf-8")
     time.sleep(0.01)
-    (run / "plan.md").write_text("# plan")
+    (run / "plan.md").write_text("# plan", encoding="utf-8")
 
 
 @pytest.fixture
@@ -194,7 +194,7 @@ def test_single_file_mode(setup, capsys):
 def test_broken_json_is_reported_not_crashing(setup, capsys):
     run, data = setup
     write(run, data)
-    (run / "concept.json").write_text("{ not json")
+    (run / "concept.json").write_text("{ not json", encoding="utf-8")
     assert validate.main(run) == 1
     out = capsys.readouterr().out
     assert "concept.json is not valid JSON" in out and "ERROR   concept-script" in out
@@ -207,3 +207,14 @@ def test_schema_invalid_concept_does_not_crash_plan_checks(setup, capsys):
     assert validate.main(run) == 1
     out = capsys.readouterr().out
     assert "chosen_hook" in out and "OK      shot-plan" in out
+
+
+def test_invalid_state_fails_the_run(setup, capsys):
+    """A bad state.json must fail the run, not only print a line: an invalid state also empties settings(),
+    which would silently drop the settings cross-checks (run setting vs plan and script)."""
+    run, data = setup
+    data["state"]["settings"]["level"] = "Full"  # the enum is full / lite
+    write(run, data)
+    assert validate.main(run) == 1
+    out = capsys.readouterr().out
+    assert "ERROR   state.json" in out and "'Full' is not one of" in out

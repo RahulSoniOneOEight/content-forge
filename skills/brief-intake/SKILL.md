@@ -38,7 +38,7 @@ The plan can only be as true as its brief. This step fixes what the video is for
    - **Client run:** the user supplies the kit. Copy the files into `kit/`, status `"brand supplied"`.
    - `source_url` is the page or file the item came from. Colours and fonts have a `value` and no file.
 6. **Check the kit:** `py tools/kit_check.py <run>`. It opens every file, flags logos without a transparent background, product images under 1000 px on the short side, and brief colours that do not appear in the logo (it prints the logo's measured colours). Fix what you can: find a better file, correct a hex value to the measured one. Report what you cannot fix (it becomes Part 3 work, e.g. a cut-out).
-7. **Write `brief.json`** with `confirmed_by_user: false`, then `py tools/validate.py <run> brief.json` until OK.
+7. **Write `brief.json`** with `confirmed_by_user: false`, then `py tools/validate.py <run> brief.json`. Expect exactly one error, `brief.json: waiting for the user to confirm the short brief`: fix every other error until only that one remains. The Executive Producer sets `confirmed_by_user: true` after the user says yes, and only then must the file pass with no error.
 
 ## Self-check before hand-back
 
@@ -54,4 +54,4 @@ The plan can only be as true as its brief. This step fixes what the video is for
 
 ## Hand-back
 
-`brief.json OK; kit K01-Kn (<types>); kit check: <OK / warnings>`, then the short brief, the avoid list and the kit list (id, type, what it shows) for the user, plus questions with your suggested answers (for example the length). Only the Executive Producer sets `confirmed_by_user: true`, after the user says yes.
+`brief.json ready (1 expected error: waiting for confirmation); kit K01-Kn (<types>); kit check: <OK / warnings>`, then the short brief, the avoid list and the kit list (id, type, what it shows) for the user, plus questions with your suggested answers (for example the length). Only the Executive Producer sets `confirmed_by_user: true`, after the user says yes.

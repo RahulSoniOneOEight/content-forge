@@ -4,7 +4,6 @@ httpx
 python-dotenv
 pydantic
 jsonschema
-requests
 numpy
 opencv-python
 Pillow

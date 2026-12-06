@@ -70,6 +70,8 @@ class Run:
         return data if data and name not in self.broken and not schema_errors(data, name) else None
 
     def settings(self):
+        """Run settings, or {} when state.json is missing or invalid. main() fails the run in that case, so a
+        bad state file can never quietly switch off the settings cross-checks."""
         return (self.ok("state") or {}).get("settings", {})
 
 
@@ -333,16 +335,19 @@ def check_file(run, rel):
 
 def main(run):
     r = Run(run)
+    state_errs = []
     if r.state is None:
         print("MISSING state.json (run-control has not started the run)")
+        state_errs = ["state.json missing: run-control has not started the run"]
     else:
-        errs = [r.broken["state"]] if "state" in r.broken else schema_errors(r.state, "state")
-        print(f"{'ERROR' if errs else 'OK':7} state.json  (status: {r.state.get('status')}, step: {r.state.get('step')})")
-        for e in errs:
+        state_errs = [r.broken["state"]] if "state" in r.broken else schema_errors(r.state, "state")
+        print(f"{'ERROR' if state_errs else 'OK':7} state.json  (status: {r.state.get('status')}, step: {r.state.get('step')})")
+        for e in state_errs:
             print("        ", e)
     steps = [("brief-intake", "brief"), ("strategy", "strategy"), ("concept-script", "concept"), ("shot-plan", "plan"),
              ("stock-probe", probe_status), ("storyboard", storyboard_status), ("plan-review", review_status)]
-    resume, failed, plan_ok = None, False, False
+    # A bad state.json fails the run: it also makes settings() empty, which would drop the settings cross-checks.
+    resume, failed, plan_ok = None, bool(state_errs), False
     for step, what in steps:
         errs, missing = [], []
         if isinstance(what, str):
@@ -363,7 +368,7 @@ def main(run):
             resume = step
         failed |= bool(errs)
     print("resume from:", resume or "done (Approval 1)")
-    return 1 if failed or r.state is None else 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

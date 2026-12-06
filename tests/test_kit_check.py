@@ -10,7 +10,7 @@ import kit_check  # noqa: E402
 
 def kit(tmp_path, items):
     (tmp_path / "kit").mkdir()
-    (tmp_path / "brief.json").write_text(json.dumps({"brand_kit": items}))
+    (tmp_path / "brief.json").write_text(json.dumps({"brand_kit": items}), encoding="utf-8")
     return tmp_path
 
 

@@ -16,14 +16,14 @@ def run_probe(tmp_path, monkeypatch, results, media="video", context=None):
                         "search": {"media": media, "queries": ["train", "local train"], "tags": ["train"], "avoid": ["toy"],
                                    "orientation": "any", **({"context": context} if context else {})}},
                        {"id": "A02", "shot": "SH02", "asset": "Packshot", "route": "brand kit", "description": "pack"}]}
-    (tmp_path / "plan.json").write_text(json.dumps(plan))
+    (tmp_path / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
     monkeypatch.setattr(probe, "searchers", lambda: {media: [("fake", lambda q, o, n: results)]})
     monkeypatch.setattr(probe, "fetch_thumb", lambda url, dest: dest.write_bytes(b"x") or True)
     monkeypatch.setattr(probe, "clip_scores", lambda texts, paths: [[round(0.1 * i, 3) for i in range(len(paths))]] +
                         [[0.9 if i == 0 else 0.0 for i in range(len(paths))] for _ in texts[1:]])
     monkeypatch.setattr(sys, "argv", ["probe.py", str(tmp_path)])
     assert probe.main() == 0
-    return json.loads((tmp_path / "plan.json").read_text())["assets"]
+    return json.loads((tmp_path / "plan.json").read_text(encoding="utf-8"))["assets"]
 
 
 def test_tag_filter_status_and_top3(tmp_path, monkeypatch):
@@ -56,15 +56,15 @@ def test_context_score_lifts_right_setting(tmp_path, monkeypatch):
 def test_reprobe_keeps_browser_results_and_note(tmp_path, monkeypatch):
     res = {"total": 50, "candidates": [cand(i, ["train"]) for i in range(2)]}
     run_probe(tmp_path, monkeypatch, res)
-    plan = json.loads((tmp_path / "plan.json").read_text())
+    plan = json.loads((tmp_path / "plan.json").read_text(encoding="utf-8"))
     p = plan["assets"][0]["probe"]
     p["searched"].append({"source": "pexels", "query": "mumbai train", "total": 0, "kept": 1})
     p["top"].insert(0, {"source": "pexels", "source_id": "99", "page_url": "https://www.pexels.com/video/99/",
                         "thumb": "probe/A01_px1.png", "frame_check": "good"})
     p["note"] = "decided at Approval 1"
-    (tmp_path / "plan.json").write_text(json.dumps(plan))
+    (tmp_path / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["probe.py", str(tmp_path)])
     assert probe.main() == 0
-    p = json.loads((tmp_path / "plan.json").read_text())["assets"][0]["probe"]
+    p = json.loads((tmp_path / "plan.json").read_text(encoding="utf-8"))["assets"][0]["probe"]
     assert p["note"] == "decided at Approval 1" and p["top"][0]["source_id"] == "99"
     assert any(x["source"] == "pexels" for x in p["searched"]) and len(p["top"]) == 3
