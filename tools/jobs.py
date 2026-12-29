@@ -38,9 +38,19 @@ def alive(pid):
 
 def holder(lock):
     try:
-        return json.loads(lock.read_text(encoding="utf-8"))
+        h = json.loads(lock.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    return h if isinstance(h, dict) else None
+
+
+def stale_empty(lock, grace=30.0):
+    """A lock file that is empty or unreadable is left by a crash between creating and writing it. Give a writer
+    that is mid-write a few seconds, then treat it as dead instead of waiting for the timeout."""
+    try:
+        return time.time() - lock.stat().st_mtime > grace
+    except OSError:
+        return False
 
 
 @contextmanager
@@ -56,8 +66,8 @@ def slot(run, kind, job, timeout=6 * 3600, poll=2.0):
             break
         except FileExistsError:
             h = holder(lock)
-            if h is not None and not alive(h.get("pid", -1)):
-                lock.unlink(missing_ok=True)  # left by a process that has ended
+            if (h is not None and not alive(h.get("pid", -1))) or (h is None and stale_empty(lock)):
+                lock.unlink(missing_ok=True)  # left by a process that has ended (or a corrupt/empty lock)
                 continue
             if time.monotonic() >= end:
                 raise TimeoutError(f"{kind} is busy with '{(h or {}).get('job', '?')}' (lock {lock})")

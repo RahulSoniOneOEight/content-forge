@@ -20,7 +20,7 @@ tool (faces, text, watermark, logo) are hints for your eyes, never a verdict. sc
 the words said or shown in its shot ("line") and, for stylised assets, what converts well in the style ("convert").
 Music assets need 'python tools/music_check.py check' on a candidate before it can be picked.
 """
-import argparse, json, math, shutil, subprocess, sys, time
+import argparse, json, math, re, shutil, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,6 +28,20 @@ sys.path.insert(0, str(ROOT / "tools"))
 STOCK = {"stock as-is", "stock edited", "stock + real pack", "stock + stylise"}
 STYLISE = "stock + stylise"
 TOP, FRAMES, MAX_PREVIEW = 3, 5, 40 << 20
+
+
+def safe_name(key):
+    """A file-name-safe form of a candidate key ("source:source_id"): a browser result id is free text and may hold
+    slashes or "..", which must never reach a path."""
+    return re.sub(r"[^0-9A-Za-z_.-]+", "_", str(key)).strip(".") or "item"
+
+
+def inside(run, path):
+    """True when path resolves inside the run folder (an absolute path or '..' is not)."""
+    try:
+        return Path(path).resolve().is_relative_to(Path(run).resolve())
+    except OSError:
+        return False
 FLAG_TEXTS = ["a clean photo with no text", "a photo with a watermark across it", "a video frame with subtitles or text captions",
               "a photo with a brand logo on a product"]
 FLAG_NAMES = ["watermark", "text", "logo"]
@@ -72,6 +86,7 @@ def candidates(run, aid):
 
 def fetch(url, dest, limit=MAX_PREVIEW):
     import httpx
+    ok = False
     try:
         with httpx.stream("GET", url, timeout=60, follow_redirects=True, headers={"User-Agent": "ContentForge/0.1"}) as r:
             if r.status_code != 200:
@@ -84,9 +99,12 @@ def fetch(url, dest, limit=MAX_PREVIEW):
                     if n > limit:
                         break
                     f.write(chunk)
-        return n <= limit and dest.stat().st_size > 0
+        ok = n <= limit and dest.stat().st_size > 0
     except Exception:
-        return False
+        ok = False
+    if not ok:
+        dest.unlink(missing_ok=True)  # never leave a partial or oversized download to be reused as valid
+    return ok
 
 
 def preview_urls(c):
@@ -195,10 +213,10 @@ def rank(run, only=None):
         if media in ("video", "photo"):
             for k in passed:
                 c = cands[k]
-                if c.get("thumb") and (run / c["thumb"]).exists():
+                if c.get("thumb") and inside(run, run / c["thumb"]) and (run / c["thumb"]).exists():
                     thumbs[k] = run / c["thumb"]
                     continue
-                dest = run / "sources" / "thumbs" / aid / f"{k.replace(':', '_')}.jpg"
+                dest = run / "sources" / "thumbs" / aid / f"{safe_name(k)}.jpg"
                 if dest.exists() or (c.get("preview_url") and fetch(c["preview_url"], dest)):
                     thumbs[k] = dest
         keys = [k for k in passed if k in thumbs] if media in ("video", "photo") else passed
@@ -214,10 +232,10 @@ def rank(run, only=None):
             k, c = r["key"], cands[r["key"]]
             if k in prev and prev[k].get("frames"):
                 top.append(prev[k]); continue
-            stem = run / "sources" / "frames" / aid / k.replace(":", "_")
+            stem = run / "sources" / "frames" / aid / safe_name(k)
             frames = []
             for url in preview_urls(c) if media == "video" else []:
-                tmp = run / "sources" / "previews" / f"{aid}_{k.replace(':', '_')}{Path(url.split('?')[0]).suffix or '.mp4'}"
+                tmp = run / "sources" / "previews" / f"{aid}_{safe_name(k)}{Path(url.split('?')[0]).suffix or '.mp4'}"
                 if fetch(url, tmp):
                     frames = video_frames(tmp, stem)
                 tmp.unlink(missing_ok=True)  # a view, not a download: the preview is not kept
@@ -228,8 +246,11 @@ def rank(run, only=None):
                 f = Path(f"{stem}_1.jpg")
                 shutil.copy(thumbs[k], f)
                 frames = [f]
-            top.append({"key": k, "frames": [str(f.relative_to(run)).replace("\\", "/") for f in frames],
-                        "flags": flags_for(frames) if frames else {}, "review": prev.get(k, {}).get("review")})
+            entry = {"key": k, "frames": [str(f.relative_to(run)).replace("\\", "/") for f in frames],
+                     "flags": flags_for(frames) if frames else {}, "review": prev.get(k, {}).get("review")}
+            if prev.get(k, {}).get("music"):
+                entry["music"] = prev[k]["music"]  # a re-rank keeps the check written by music_check.py
+            top.append(entry)
         scores[aid] = {"media": media, "passed": len(passed), "ranked": ranked, "no_thumb": no_thumb, "top": top,
                        "clip": any(r["clip"] is not None for r in ranked), "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
                        "line": text(said.get(a["shot"], {}))}
@@ -255,7 +276,7 @@ def frames(run, aid, key, images):
         src = given[i - 1]
         if not src.exists():
             sys.exit(f"ERROR  not found: {img}")
-        dest = run / "sources" / "frames" / aid / f"{key.replace(':', '_')}_{i}{src.suffix.lower()}"
+        dest = run / "sources" / "frames" / aid / f"{safe_name(key)}_{i}{src.suffix.lower()}"
         dest.parent.mkdir(parents=True, exist_ok=True)
         if src.resolve() != dest.resolve():
             shutil.copy(src, dest)

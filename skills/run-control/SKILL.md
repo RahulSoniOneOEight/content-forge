@@ -23,12 +23,12 @@ A run can stop at any moment (usage limit, sleep, network). Everything you need 
    - **master format**: 9:16, 1:1, 4:5 or 16:9 (suggest the one the idea's `format_platform` names)
    - **voiceover language**: English, Hindi, Hinglish or none
    - **style**: Cinematic (default: real footage, one grade) or one of the stylised looks in `knowledge/styles.json` whose `status` is not `held` (today Japanese anime (hand-drawn) and Painterly anime landscape), one line each from its `look`; say that a stylised look is experimental, is converted from stock in Part 3 (about 20 to 30 minutes a clip) and needs the Full level
-   - one line saying this is a **test run** (₹0, public brand, free and local tools only) unless they say it is a client run
+   - one line saying this is a **test run** (₹0, public brand, free and local tools only) unless they say it is a client run (a client run also needs the approved budget cap in ₹)
    The level (Full or Lite) is not asked: it comes from `FORGE_LEVEL` in `.env` (empty = full).
 4. **Run folder** `<FORGE_DATA_DIR>/runs/<brand-slug>-<YYYY-MM-DD>/` (slug: lowercase, hyphens; add `-2`, `-3` if it exists).
 5. **state.json** (schema `schemas/state.schema.json`): run, radar_run (absolute path), idea_number, settings, `part: 1`, `step: "run-control"`, `status: "running"`, `plan_version: 1`, `approvals: []`, started_at, updated_at.
 6. **log.md**: first lines = setup check result (and any WARN the user accepted), settings, Radar run path. Then one line per event: `HH:MM  step  who  result` (HH:MM read from the system clock at the moment you write the line, so the log stays in order), with a `start` and an `end` line for every step (the later delivery report and the user's tracker read the times), every question and answer, every assumption a worker reported, and every send-back.
-   `settings.style` holds the style id (`cinematic` when the user does not choose).
+   `settings.style` holds the style id (`cinematic` when the user does not choose). `settings.run_type` is `test` or `client` as the user said; `settings.budget_inr` is `0` for a test run or the user's approved cap for a client run. Both are required by the schema.
 7. **Models.** Claude Code: pass each worker's model when you start it (profile map in `setup/profiles.json`). OpenCode: if the profile differs from the agent files, run `py tools/model_profile.py A|B`, then ask the user to restart OpenCode and type `Resume runs/<folder>`. Codex CLI: the roles in `.codex/agents/` carry the profile's models (`py tools/model_profile.py A|B` writes them); start each worker with its role name. If Codex refuses a role's model (not on the user's plan), start that worker without a role model (the session model) and log `HH:MM  models  EP  FALLBACK <role>: <model> not available, session model used`; never stop the run for it.
 
 ## 2. Run Part 1, step by step

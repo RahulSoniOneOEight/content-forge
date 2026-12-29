@@ -72,7 +72,7 @@
           {% for c in a.candidates %}
           <tr><td><a href="{{ c.url }}" target="_blank" rel="noopener" title="{{ c.title }}">{{ c.title | truncate(70) }}</a><br><small>{{ c.key }}{% if c.creator %} · {{ c.creator }}{% endif %}</small></td>
             <td>{{ c.source }}<br><small>{{ c.licence }}</small></td><td><small>{{ c.size }}</small></td><td>{{ c.clip }}</td>
-            <td>{% if c.rejected %}<span class="rk-tag rk-tag-gap">Rejected</span><br><small>{{ c.reasons }}</small>{% else %}<span class="rk-tag rk-tag-lead">Passed</span>{% endif %}</td>
+            <td>{% if c.rejected %}<span class="rk-tag rk-tag-gap">Rejected</span><br><small>{{ c.reasons }}</small>{% elif c.unchecked %}<span class="rk-tag rk-tag-gap">Not checked</span>{% else %}<span class="rk-tag rk-tag-lead">Passed</span>{% endif %}</td>
             <td>{% if c.verdict %}<span class="rk-tag rk-tag-{{ 'lead' if c.verdict == 'ok' else 'gap' }}">{{ c.verdict }} {{ c.score }}</span><br><small>{{ c.note }}</small>{% endif %}</td></tr>
           {% endfor %}
         {% endcall %}

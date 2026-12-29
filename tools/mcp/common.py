@@ -20,6 +20,7 @@ DATA_DIR = Path(os.environ.get("FORGE_DATA_DIR") or ROOT / "data")
 CACHE_DIR = DATA_DIR / "cache" / "stock"
 RUNS_DIR = DATA_DIR / "runs"  # run working files live on the data drive, not in the code folder
 UA = {"User-Agent": "ContentForge/0.1 (stock search)"}
+MAX_DOWNLOAD_BYTES = 4 * 1024 ** 3  # a picked stock clip/photo; anything larger is not a stock download
 
 # What each source's licence allows. ads_ok = may be used in paid ads; credit = attribution needed.
 LICENCES = {
@@ -103,13 +104,21 @@ def download(url, run_folder, filename, headers=None):
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")  # a failed download never leaves a half file under the real name
     sha = hashlib.sha256()
-    with httpx.stream("GET", url, headers={**UA, **(headers or {})}, timeout=120, follow_redirects=True) as r:
-        if r.status_code >= 400:
-            raise ToolError(f"download answered {r.status_code}: {url}")
-        with part.open("wb") as f:
-            for chunk in r.iter_bytes(1 << 20):
-                f.write(chunk)
-                sha.update(chunk)
+    try:
+        with httpx.stream("GET", url, headers={**UA, **(headers or {})}, timeout=120, follow_redirects=True) as r:
+            if r.status_code >= 400:
+                raise ToolError(f"download answered {r.status_code}: {url}")
+            n = 0
+            with part.open("wb") as f:
+                for chunk in r.iter_bytes(1 << 20):
+                    n += len(chunk)
+                    if n > MAX_DOWNLOAD_BYTES:
+                        raise ToolError(f"download is larger than {MAX_DOWNLOAD_BYTES // (1 << 20)} MB: {url}")
+                    f.write(chunk)
+                    sha.update(chunk)
+    except BaseException:
+        part.unlink(missing_ok=True)  # never leave a half file behind
+        raise
     part.replace(dest)
     return {"path": str(dest), "bytes": dest.stat().st_size, "sha256": sha.hexdigest(),
             "downloaded_at": time.strftime("%Y-%m-%dT%H:%M:%S")}

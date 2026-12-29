@@ -29,7 +29,11 @@ def collect():
         md, meta = folder / "SKILL.md", folder / "skill.json"
         if not md.exists() or not meta.exists():
             errors.append(f"{folder.name}: needs SKILL.md and skill.json"); continue
-        fm, m = frontmatter(md.read_text(encoding="utf-8")), json.loads(meta.read_text(encoding="utf-8"))
+        try:
+            m = json.loads(meta.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            errors.append(f"{folder.name}: skill.json is not valid JSON: {e}"); continue
+        fm = frontmatter(md.read_text(encoding="utf-8"))
         err = lambda msg: errors.append(f"{folder.name}: {msg}")
         missing = [f for f in FIELDS if f not in m]
         if missing:
@@ -80,19 +84,23 @@ def main(args):
             (SKILLS / "registry.json").write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"{cmd}: {len(skills)} skills OK")
     elif cmd == "list":
+        for e in errors:
+            print("ERROR", e)
         for s in skills:
             gate = "  [approval]" if s.get("human_approval") else ""
-            print(f"{s['order']}. {s['name']} v{s['version']} (Part {s['part']}, {s['used_by']}) -> {', '.join(s['outputs'])}{gate}")
+            print(f"{s.get('order')}. {s.get('name')} v{s.get('version')} (Part {s.get('part')}, {s.get('used_by')})"
+                  f" -> {', '.join(s.get('outputs') or [])}{gate}")
+        return 1 if errors else 0
     elif cmd == "search":
         q = " ".join(args[1:]).lower()
         for s in skills:
-            if q in s["name"].lower() or q in s["description"].lower():
-                print(f"{s['name']}: {s['description']}")
+            if q in s.get("name", "").lower() or q in s.get("description", "").lower():
+                print(f"{s.get('name')}: {s.get('description')}")
     elif cmd == "show":
         s = next((s for s in skills if s["name"] == (args[1] if len(args) > 1 else "")), None)
         if not s:
             print("unknown skill"); return 1
-        print(json.dumps({k: s[k] for k in FIELDS}, indent=1))
+        print(json.dumps({k: s.get(k) for k in FIELDS}, indent=1))
         print((ROOT / s["path"]).read_text(encoding="utf-8"))
     else:
         print(__doc__); return 1

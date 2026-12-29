@@ -82,6 +82,8 @@ class Run:
         return data if data and name not in self.broken and not schema_errors(data, name) else None
 
     def settings(self):
+        """Run settings, or {} when state.json is missing or invalid. main() fails the run in that case, so a
+        bad state file can never quietly switch off the settings cross-checks."""
         return (self.ok("state") or {}).get("settings", {})
 
 
@@ -269,6 +271,9 @@ def plan_errors(p, r):
     facts = {f["id"] for f in p["facts"]}
     if len(shots) != len(p["shots"]) or len(assets) != len(p["assets"]) or len(facts) != len(p["facts"]):
         errs.append("duplicate shot, asset or fact ids")
+    for f in p["facts"]:
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", str(f.get("checked_on", ""))):
+            errs.append(f"{f['id']}: checked_on must be a date (YYYY-MM-DD), not {f.get('checked_on')!r}")
     if r.ok("brief") and abs(p["length_s"] - r.brief["short_brief"]["length_s"]) > TOL:
         errs.append(f"length_s {p['length_s']} differs from the brief ({r.brief['short_brief']['length_s']})")
     fmt = r.settings().get("master_format")
@@ -325,8 +330,10 @@ def plan_errors(p, r):
         tag, route = a["truth_tag"], a["route"]
         if tag in ROUTES and route not in ROUTES[tag]:
             errs.append(f"{w}: {tag} cannot use route '{route}' (allowed: {', '.join(sorted(ROUTES[tag]))})")
-        if tag == "Exact" and not (a.get("kit_ref") or (route == "made in edit" and a.get("fact_refs"))):
-            errs.append(f"{w}: Exact needs a kit_ref (or fact_refs for a price or number made in the edit)")
+        if tag == "Exact" and not a.get("kit_ref"):
+            # only a price or number card made in the edit may stand on a locked fact instead of a brand kit item
+            if not (route == "made in edit" and a["asset"] in CLAIMS and a.get("fact_refs")):
+                errs.append(f"{w}: Exact needs a kit_ref (fact_refs only for a price or number card made in the edit)")
         if tag == "Demo" and route != "brand kit" and not a.get("representative"):
             errs.append(f"{w}: Demo from stock must be marked representative: true")
         if route == "stock + real pack" and not a.get("kit_ref"):
@@ -470,8 +477,9 @@ def search_status(p, run):
         d = jload(f)
         if d is None:
             todo.append(a["id"]); continue
-        errs += [f"{a['id']} candidates: {e}" for e in schema_errors(d, "candidates")[:5]]
-        if errs:
+        bad = schema_errors(d, "candidates")
+        if bad:
+            errs += [f"{a['id']} candidates: {e}" for e in bad[:5]]
             continue
         long = sorted({x["query"] for x in d["searched"] if not 1 <= len(x["query"].split()) <= 4})
         if long:
@@ -840,12 +848,14 @@ def check_file(run, rel):
 
 def main(run):
     r = Run(run)
+    state_errs = []
     if r.state is None:
         print("MISSING state.json (run-control has not started the run)")
+        state_errs = ["state.json missing: run-control has not started the run"]
     else:
-        errs = [r.broken["state"]] if "state" in r.broken else schema_errors(r.state, "state")
-        print(f"{'ERROR' if errs else 'OK':7} state.json  (status: {r.state.get('status')}, step: {r.state.get('step')})")
-        for e in errs:
+        state_errs = [r.broken["state"]] if "state" in r.broken else schema_errors(r.state, "state")
+        print(f"{'ERROR' if state_errs else 'OK':7} state.json  (status: {r.state.get('status')}, step: {r.state.get('step')})")
+        for e in state_errs:
             print("        ", e)
         look = STYLES.get((r.state.get("settings") or {}).get("style"), {})
         if look.get("status") == "held":
@@ -861,7 +871,8 @@ def main(run):
         return 1 if gone else 0
     steps = [("brief-intake", "brief"), ("strategy", "strategy"), ("concept-script", "concept"), ("shot-plan", "plan"),
              ("stock-probe", probe_status), ("storyboard", storyboard_status), ("plan-review", review_status)]
-    resume, failed, plan_ok = None, False, False
+    # A bad state.json fails the run: it also makes settings() empty, which would drop the settings cross-checks.
+    resume, failed, plan_ok = None, bool(state_errs), False
     for step, what in steps:
         errs, missing = [], []
         if isinstance(what, str):
@@ -919,7 +930,7 @@ def main(run):
             print("resume from:", resume or "done (Approval 2)")
     else:
         print("resume from:", resume or "done (Approval 1)")
-    return 1 if failed or r.state is None else 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

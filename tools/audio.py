@@ -22,7 +22,7 @@ audio_recipe.json (all optional; the Editor & sound writes it):
                    "lowpass_at": 9.5, "lowpass_hz": 800, "fade_in": 0.3, "fade_out": 0.5}}}
 points are [seconds in the video, gain dB], joined by straight lines.
 """
-import difflib, functools, hashlib, json, os, re, subprocess, sys, tempfile, traceback
+import difflib, functools, hashlib, json, os, re, subprocess, sys, tempfile, traceback, unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -89,7 +89,8 @@ def speak_parler(lines, out_dir, voice):
     """Indic Parler-TTS runs in its own venv (venv-parler) through tools/tts_parler.py: one model load for all lines."""
     d = data_dir()
     py = d / "venv-parler" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    desc = (f"{voice['speaker']} speaks in a confident, clear Indian English voice at a {voice['pace']} pace with a moderate "
+    accent = {"Hindi": "Hindi", "Hinglish": "Hindi-English"}.get(voice.get("lang", "English"), "Indian English")
+    desc = (f"{voice['speaker']} speaks in a confident, clear {accent} voice at a {voice['pace']} pace with a moderate "
             "pitch. The recording is of very high quality, with the speaker's voice sounding clear and very close up.")
     outs = [Path(out_dir) / f"indic-parler_{voice['pace'].split()[0]}_{i}.wav" for i in range(len(lines))]
     job = Path(out_dir) / "parler_job.json"
@@ -125,15 +126,21 @@ def whisper():
     return WhisperModel("small", device="cpu", compute_type="int8")
 
 
-def transcribe(wav, text):
+WHISPER_LANG = {"English": "en", "Hindi": "hi", "Hinglish": "en"}  # Hinglish is written in Latin script
+
+
+def transcribe(wav, text, lang="English"):
     """Word timings from faster-whisper (small, CPU int8: no CUDA libraries needed), biased to the script's spelling.
     The audio goes in as 16 kHz samples decoded by ffmpeg: faster-whisper's own decoder needs a newer PyAV."""
-    segs, _ = whisper().transcribe(decode(wav, 16000), language="en", word_timestamps=True, initial_prompt=text)
+    language = WHISPER_LANG.get(lang, "en")
+    segs, _ = whisper().transcribe(decode(wav, 16000), language=language, word_timestamps=True, initial_prompt=text)
     return [{"w": w.word.strip(), "start": round(w.start, 3), "end": round(w.end, 3)} for s in segs for w in (s.words or [])]
 
 
 def norm_words(text):
-    return re.sub(r"[^a-z0-9 ]+", " ", text.lower()).split()
+    """Words for pace and transcript matching: letters, digits and marks of any script are kept (Devanagari matras
+    included), everything else separates words. The old ASCII-only pattern turned Hindi lines into zero words."""
+    return "".join(c if unicodedata.category(c)[0] in "LNM" else " " for c in text.lower()).split()
 
 
 def trim(y, db=-40.0):
@@ -161,7 +168,7 @@ def take(run, lines, voice, lang, work):
         dur = len(y) / SR
         clean = Path(work) / f"{Path(w).stem}_clean.wav"
         write(clean, y)
-        words = transcribe(clean, l["say"])
+        words = transcribe(clean, l["say"], lang)
         heard = " ".join(x["w"] for x in words)
         ratio = max(difflib.SequenceMatcher(None, norm_words(heard), norm_words(t)).ratio() for t in (l["say"], l["text"]))
         wps = len(norm_words(l["text"])) / dur if dur else 0  # script words: a spelt-out "A I E N X" is one word
@@ -211,7 +218,8 @@ def voice(run):
 
 def read(run, lines, rec, lang, work):
     """Read the lines with each engine and setting in turn until one take passes; returns (voice, settings, placed lines, tries)."""
-    base = {"speaker": rec.get("speaker", "Thoma"), "pace": rec.get("pace", "moderate"), "kokoro_voice": rec.get("kokoro_voice", "am_michael")}
+    base = {"speaker": rec.get("speaker", "Thoma"), "pace": rec.get("pace", "moderate"),
+            "kokoro_voice": rec.get("kokoro_voice", "am_michael"), "lang": lang}
     t = {"tighten_max": MAX_TIGHTEN}  # Parler is random: a third Parler read is a fresh sample, not a repeat
     attempts = [{**base, "engine": "indic-parler", **t}, {**base, "engine": "indic-parler", "pace": "fast-paced", **t},
                 {**base, "engine": "indic-parler", "pace": "fast-paced", **t},

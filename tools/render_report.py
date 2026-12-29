@@ -8,7 +8,7 @@ fonts, icons and pictures embedded, opens offline, can be sent as one attachment
 The words come from the run's own files (brief, concept, plan, sources, rights, scores); this script only lays
 them out. plan.md and sources.md stay the working copies the agents read.
 """
-import json, sys
+import json, re, sys
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -20,6 +20,12 @@ STOCK = {"stock as-is", "stock edited", "stock + real pack", "stock + stylise"}
 SPLIT_COLORS = {"stock": "var(--forest)", "brand kit": "var(--ochre)", "made in edit": "var(--slate)", "AI": "var(--plum)",
                 "stylised": "var(--teal)", "gap": "var(--brick)"}
 STYLES = {x["id"]: x for x in json.loads((ROOT / "knowledge/styles.json").read_text(encoding="utf-8"))["styles"]}
+
+
+def safe_url(url):
+    """Only http(s) links reach an href: a browser-added candidate or a typed fact URL may carry any scheme."""
+    u = str(url or "").strip()
+    return u if re.match(r"^https?://", u, re.I) else ""
 TRUTH_CLS = {"Exact": "exact", "Demo": "paid", "Mood": "organic", "Text/graphics": "format"}
 MEDIA_ICON = {"video": "video-camera", "photo": "image", "audio": "waveform", "music": "music-notes"}
 
@@ -143,7 +149,8 @@ def plan_report(run):
                                         for a in assets if a["shot"] == s["id"]]}
                             for s in plan["shots"]]},
         "facts": {"lede": "Every claim in the script or on screen, with the page it was checked on.",
-                  "rows": [{"id": f["id"], "text": f["text"], "url": f["source_url"], "host": urlparse(f["source_url"]).netloc,
+                  "rows": [{"id": f["id"], "text": f["text"], "url": safe_url(f["source_url"]),
+                            "host": urlparse(safe_url(f["source_url"])).netloc,
                             "checked": f.get("checked_on", "")} for f in plan.get("facts", [])],
                   "placements": plan.get("placements", [])},
         "review": {"lede": f"Verdict: {plan.get('review', {}).get('verdict', 'not reviewed yet')}.",
@@ -165,7 +172,7 @@ def fileinfo(run, e, scores_top):
         frames = [img(run, e["file"], 240)]
     tags = ([f"convert: {e['convert']}"] if e.get("convert") else []) + \
            ([f"music: {e['music']['verdict']}"] if e.get("music") else [])
-    return {"key": e["key"], "page_url": e["page_url"], "title": e.get("title", ""), "creator": e.get("creator", ""),
+    return {"key": e["key"], "page_url": safe_url(e["page_url"]), "title": e.get("title", ""), "creator": e.get("creator", ""),
             "licence": e["licence"]["name"], "group_cls": {"A": "lead", "B": "paid", "kit": "exact"}.get(e.get("group"), "range"),
             "score": e.get("score"), "note": e.get("note", ""), "credit": e.get("credit_line", ""),
             "frames": [f for f in frames if f], "tags": tags, "fixes": (e.get("music") or {}).get("fixes", [])}
@@ -200,10 +207,11 @@ def sources_report(run):
         for c in cfile["candidates"]:
             v, t, r = verdicts.get(c["key"], {}), top.get(c["key"], {}), ranked.get(c["key"], {})
             rv = t.get("review") or {}
-            cands.append({"key": c["key"], "url": c["page_url"], "title": c.get("title") or c["key"], "creator": c.get("creator", ""),
+            cands.append({"key": c["key"], "url": safe_url(c["page_url"]), "title": c.get("title") or c["key"], "creator": c.get("creator", ""),
                           "source": c["source"], "licence": c["licence"].get("name", ""), "size": size_of(c),
                           "clip": "" if r.get("clip") is None else f"{r['clip']:.2f}",
-                          "rejected": v.get("verdict") == "reject", "reasons": "; ".join(v.get("reasons", [])),
+                          "rejected": v.get("verdict") == "reject", "unchecked": v.get("verdict") != "pass",
+                          "reasons": "; ".join(v.get("reasons", [])),
                           "verdict": rv.get("verdict"), "score": rv.get("score", ""), "note": rv.get("note", "")})
         cands.sort(key=lambda x: (not x["verdict"], x["rejected"], -(float(x["clip"]) if x["clip"] else -9)))
         api = sum(1 for x in cfile["searched"] if x.get("by") == "api")
@@ -224,8 +232,8 @@ def sources_report(run):
             if not e:
                 continue
             snap = ", ".join(k for k, v in (e.get("snapshot") or {}).items() if v.get("sha256")) or "missing"
-            rows.append({"asset": a["id"], "role": role, "file": e.get("file", "not downloaded"), "source": e["source"], "page_url": e["page_url"],
-                         "creator": e.get("creator", ""), "licence": e["licence"]["name"], "licence_url": e["licence"].get("url", ""),
+            rows.append({"asset": a["id"], "role": role, "file": e.get("file", "not downloaded"), "source": e["source"], "page_url": safe_url(e["page_url"]),
+                         "creator": e.get("creator", ""), "licence": e["licence"]["name"], "licence_url": safe_url(e["licence"].get("url", "")),
                          "group": e.get("group", ""), "group_cls": {"A": "lead", "B": "paid", "kit": "exact"}.get(e.get("group"), "range"),
                          "sha": (e.get("sha256") or "")[:16], "snapshot": snap})
             if e.get("credit_line") and e.get("group") == "B":

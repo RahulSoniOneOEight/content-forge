@@ -77,7 +77,7 @@ class FakeTTS:
         return [tone(Path(out_dir) / f"{voice['engine']}_{i}.wav", self.lengths(l, voice), 24000) for i, l in enumerate(lines)]
 
 
-def fake_transcribe(wav, text):
+def fake_transcribe(wav, text, lang="English"):
     """Words spread evenly over the tone: what Whisper would return for a clean read of `text`."""
     d = sf.info(str(wav)).duration
     ws = text.replace(".", "").split()
@@ -125,7 +125,7 @@ def test_too_long_line_retries_faster_then_falls_back_to_kokoro(run, monkeypatch
 
 
 def test_garbled_read_counts_as_a_failed_try(run, monkeypatch):
-    def garble(wav, text):
+    def garble(wav, text, lang="English"):
         return fake_transcribe(wav, "something else entirely" if "indic" in Path(wav).name else text)
     use(monkeypatch, FakeTTS(natural), FakeTTS(natural), garble)
     audio.voice(run)
@@ -236,7 +236,7 @@ def test_transcribe_hands_whisper_samples_not_a_file(tmp_path, monkeypatch):
 
     class Model:
         def transcribe(self, audio_in, **kw):
-            seen["audio"] = audio_in
+            seen["audio"], seen["kw"] = audio_in, kw
             return [Seg()], None
 
     monkeypatch.setattr(audio, "whisper", lambda: Model())
@@ -244,6 +244,16 @@ def test_transcribe_hands_whisper_samples_not_a_file(tmp_path, monkeypatch):
     words = audio.transcribe(w, "Hello there")
     assert isinstance(seen["audio"], np.ndarray) and abs(len(seen["audio"]) - 16000) < 50
     assert words == [{"w": "Hello", "start": 0.1, "end": 0.4}, {"w": "there", "start": 0.45, "end": 0.8}]
+    assert seen["kw"]["language"] == "en"
+    audio.transcribe(w, "सुबह छह बजे", "Hindi")
+    assert seen["kw"]["language"] == "hi"
+
+
+def test_hindi_words_are_counted_not_stripped():
+    """The pace gate silently passed Hindi lines: the old ASCII-only pattern left zero words."""
+    assert audio.norm_words("सुबह छह बजे पैक किया।") == ["सुबह", "छह", "बजे", "पैक", "किया"]
+    assert audio.norm_words("चाय 12 घंटे गरम") == ["चाय", "12", "घंटे", "गरम"]
+    assert audio.norm_words("Four AI-ENx mics keep calls clear.") == ["four", "ai", "enx", "mics", "keep", "calls", "clear"]
 
 
 def test_pace_counts_script_words_not_spelt_out_letters(run, monkeypatch):

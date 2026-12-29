@@ -27,7 +27,7 @@ One page that tells the Copywriter and the Shot planner what the video must make
 4. **Hook direction** (`hook_direction`): what the first second must do with the sound off (show the problem, a number, a face, a surprising picture) and why, from the Radar evidence (B01, B02 on the based-on creatives).
 5. **Proof points** (`proof_points`): every fact the video may state, word for word as published, each with the `source_url` where it is published today: the brand's product page or official listing, or the source the brand itself cites for a ranking or award. No source, no proof point. The order becomes F01, F02 ... for the Copywriter and the Shot planner, so put the strongest first.
 6. **Mandatories** (`mandatories`): lines that must appear (the source line under a ranking, an asterisk disclaimer the brand uses) and brand rules from the brief.
-7. **Evidence** (`evidence`): each strategic choice with the Radar refs it rests on, e.g. `{"choice": "open on the noisy commute", "radar_refs": ["C2-5", "B02"]}`. Refs are creative IDs from `creatives.json` or parameter codes B01-B29, S01-S25. A choice with no evidence is fine if you say it is a judgement call in the choice text.
+7. **Evidence** (`evidence`): each strategic choice with the Radar refs it rests on, e.g. `{"choice": "open on the noisy commute", "radar_refs": ["C2-5", "B02"]}`. Refs are creative IDs from `creatives.json` or parameter codes B01-B29, S01-S25. Every choice needs at least one ref (the schema requires it); if a choice is a judgement call, still cite the closest Radar ref and say so in the choice text.
 8. `py tools/validate.py <run> strategy.json` until OK.
 
 ## Self-check before hand-back

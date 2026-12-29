@@ -1,6 +1,6 @@
 """Part 3 (v1.2.0) step 1: run states for Part 3, the stylised split, one GPU job and one CPU job at a time,
 and HyperFrames telemetry kept off."""
-import json, subprocess, sys
+import json, os, subprocess, sys, time
 
 import pytest
 
@@ -71,6 +71,16 @@ def test_lock_left_by_a_dead_process_is_cleared(tmp_path):
     wj(tmp_path / ".gpu.lock", {"pid": p.pid, "job": "crashed", "at": "2026-12-21T09:00:00+05:30"})
     with jobs.slot(tmp_path, "gpu", "voice", timeout=0.3, poll=0.1):
         assert rj(tmp_path / ".gpu.lock")["job"] == "voice"
+
+
+def test_empty_corrupt_lock_is_cleared_after_grace(tmp_path):
+    """A crash between creating the lock and writing it left an empty file; it must not block until the timeout."""
+    lock = tmp_path / ".gpu.lock"
+    lock.write_text("", encoding="utf-8")
+    old = time.time() - 120
+    os.utime(lock, (old, old))
+    with jobs.slot(tmp_path, "gpu", "voice", timeout=0.3, poll=0.1):
+        assert rj(lock)["job"] == "voice"
 
 
 def test_lock_is_released_when_the_job_fails(tmp_path):

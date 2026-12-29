@@ -2,9 +2,12 @@
 .env
 auth.json
 *.token.json
+*_token.json
 
 # runs: working files and downloads (they live in FORGE_DATA_DIR\runs anyway)
 runs/*/
+# fallback data folder when FORGE_DATA_DIR is empty (runs, cache and the Freesound token live here)
+data/
 
 # models, caches and anything downloaded
 models/

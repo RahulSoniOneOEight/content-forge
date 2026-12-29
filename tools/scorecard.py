@@ -3,7 +3,7 @@
   python tools/scorecard.py <run folder> [<run folder> ...] [--save]
 
 Columns: validate result, Creative Director scores and average, shots, assets, stock assets and how many probed
-likely / weak / none, rewrites after the probe, facts, seconds by route (brand kit / stock / made in edit / AI).
+likely / weak / none, rewrites after the probe, facts, seconds by route (brand kit / stock / stylised / made in edit / AI).
 --save appends the rows to evaluation/results.csv with today's date and the skill versions from skills/registry.json.
 """
 import contextlib, csv, io, json, sys, time
@@ -16,7 +16,7 @@ from render_plan import bucket  # noqa: E402
 
 FIELDS = ["date", "run", "validate", "hook", "story", "truth", "sourceability", "craft", "brand_fit", "average",
           "shots", "assets", "stock", "likely", "weak", "none", "rewrites", "facts",
-          "s_brand_kit", "s_stock", "s_made_in_edit", "s_AI", "skills"]
+          "s_brand_kit", "s_stock", "s_stylised", "s_made_in_edit", "s_AI", "skills"]
 
 
 def row(run):
@@ -26,9 +26,9 @@ def row(run):
     plan = json.loads((run / "plan.json").read_text(encoding="utf-8"))
     assets = {a["id"]: a for a in plan["assets"]}
     sc = (plan.get("review") or {}).get("scores", {})
-    stock = [a for a in plan["assets"] if a["route"] in {"stock as-is", "stock edited", "stock + real pack"}]
+    stock = [a for a in plan["assets"] if a["route"] in {"stock as-is", "stock edited", "stock + real pack", "stock + stylise"}]
     status = [(a.get("probe") or {}).get("status") for a in stock]
-    secs = {"brand kit": 0, "stock": 0, "made in edit": 0, "AI": 0}
+    secs = {"brand kit": 0, "stock": 0, "stylised": 0, "made in edit": 0, "AI": 0}  # keys match render_plan.bucket()
     for s in plan["shots"]:
         secs[bucket(assets[s["main_asset"]]["route"])] += s["end_s"] - s["start_s"]
     reg = json.loads((ROOT / "skills" / "registry.json").read_text(encoding="utf-8"))

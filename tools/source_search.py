@@ -214,8 +214,17 @@ def add(run, aid, args):
     a = asset_of(run, aid)
     if args.source not in BROWSER:
         sys.exit(f"ERROR  {args.source}: not a browser source in knowledge/licences.md ({', '.join(BROWSER)})")
-    if args.thumb and not (run / args.thumb).exists():
-        sys.exit(f"ERROR  thumb not found: {args.thumb}")
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", str(args.id)) or ".." in str(args.id):
+        sys.exit(f"ERROR  --id {args.id!r}: use letters, digits, '_', '-' or '.' only (it becomes part of file names)")
+    if not re.match(r"^https?://", args.page or ""):
+        sys.exit(f"ERROR  --page {args.page!r}: needs an http(s) URL")
+    if args.thumb:
+        try:
+            inside_run = (run / args.thumb).resolve().is_relative_to(Path(run).resolve())
+        except OSError:
+            inside_run = False
+        if not inside_run or not (run / args.thumb).exists():
+            sys.exit(f"ERROR  thumb not found in the run folder: {args.thumb}")
     data = load(run, aid, a)
     key = f"{args.source}:{args.id}"
     if any(c["key"] == key for c in data["candidates"]):

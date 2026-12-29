@@ -164,6 +164,11 @@ CASES = [
     ("plan uses other hook", lambda d: d["plan"].update(hook="H2"), "concept.json chose A / H1"),
     ("chosen hook unknown", lambda d: d["concept"].update(chosen_hook="H3"), "chosen_hook H3"),
     ("review asks changes", lambda d: d["plan"]["review"].update(verdict="changes", notes=["SH01 too slow"]), "asked for changes"),
+    ("invalid state file fails", lambda d: d["state"]["settings"].update(level="Full"), "settings/level"),
+    ("exact product via made in edit with a fact",
+     lambda d: (asset(d, "A02").update(route="made in edit", fact_refs=["F01"]), asset(d, "A02").pop("kit_ref")),
+     "Exact needs a kit_ref"),
+    ("fact checked_on not a date", lambda d: d["plan"]["facts"][0].update(checked_on="whenever"), "checked_on must be a date"),
 ]
 
 
@@ -216,3 +221,26 @@ def test_schema_invalid_concept_does_not_crash_plan_checks(setup, capsys):
     assert validate.main(run) == 1
     out = capsys.readouterr().out
     assert "chosen_hook" in out and "OK      shot-plan" in out
+
+
+def test_exact_price_card_from_a_locked_fact_passes(setup, capsys):
+    """Exact without a kit_ref is allowed only for a price or number card made in the edit on a locked fact."""
+    run, data = setup
+    d = copy.deepcopy(data)
+    asset(d, "A03").update(truth_tag="Exact")  # 'Stats / numbers' card, made in edit, fact_refs F01
+    code, out = check(run, d, capsys)
+    assert code == 0, out
+
+
+def test_scorecard_counts_a_stylised_route(setup, capsys):
+    """scorecard.row crashed with KeyError on any 'stock + stylise' main asset (bucket() returns 'stylised')."""
+    import scorecard
+    run, data = setup
+    d = copy.deepcopy(data)
+    d["state"]["settings"]["style"] = "anime-handdrawn"
+    d["plan"]["style"] = "anime-handdrawn"
+    asset(d, "A01")["route"] = "stock + stylise"
+    write(run, d)
+    r = scorecard.row(run)
+    assert r["validate"] == "OK", r
+    assert r["s_stylised"] == 4.0 and r["s_stock"] == 0
