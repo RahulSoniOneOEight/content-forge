@@ -72,5 +72,9 @@ Step 'HyperFrames + Lottie + icons + fonts (npm, local)' {
   Log ("hyperframes doctor: " + ($doc -join ' | '))
 }
 
-if ($script:Failed.Count) { Log "FINISHED WITH FAILURES: $($script:Failed -join ', ')" } else { Log 'FINISHED OK' }
+if ($script:Failed.Count) {
+  Log "FINISHED WITH FAILURES: $($script:Failed -join ', ')"
+  exit 1                                            # no .done marker: the next setup run tries again
+}
+Log 'FINISHED OK'
 Set-Content "$D\setup\logs\2_base.done" (Get-Date)

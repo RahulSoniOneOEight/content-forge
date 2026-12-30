@@ -134,7 +134,10 @@ def cutdown(units, target):
         first.setdefault(u["kind"], u)
     if "cta" not in first:
         sys.exit("ERROR  variants: the plan has no CTA beat: a cut-down must end on one")
-    chosen = {k: {"u": first[k], "n": min(full(first[k]), up(CTA_MIN if k == "cta" else SILENT_MIN)), "lines": []} for k in MUST if k in first}
+    missing = [k for k in MUST if k not in first]
+    if missing:
+        sys.exit(f"ERROR  variants: the plan has no {', '.join(missing)} beat: a cut-down needs CTA, hook and product")
+    chosen = {k: {"u": first[k], "n": min(full(first[k]), up(CTA_MIN if k == "cta" else SILENT_MIN)), "lines": []} for k in MUST}
     used = lambda: sum(c["n"] for c in chosen.values())  # noqa: E731
     if used() > total:
         sys.exit(f"ERROR  variants: hook, product and CTA need {used() / FPS:.1f} s: a {target} s cut-down is too short")
@@ -161,7 +164,10 @@ def cutdown(units, target):
         add = max(0, min(spare, full(c["u"]) - c["n"]))
         c["n"] += add; spare -= add
     chosen["cta"]["n"] += spare
-    return [(c["u"], c["n"], c["lines"]) for c in sorted(chosen.values(), key=lambda c: c["u"]["start"])]
+    out = [(c["u"], c["n"], c["lines"]) for c in sorted(chosen.values(), key=lambda c: c["u"]["start"])]
+    if out[-1][0]["kind"] != "cta":
+        sys.exit("ERROR  variants: a cut-down must end on the CTA beat")
+    return out
 
 
 def retime(cut):
@@ -228,11 +234,15 @@ def cut_music(y, beats, target_n, turn, sr):
     xf = min(int(0.03 * sr), int(b1 * sr))
     i, j = int(b1 * sr), int(b2 * sr)
     ramp = np.linspace(0, 1, xf, dtype=np.float32)[:, None]
-    out = y[:i].copy()
+    head, tail = y[:i].copy(), y[j:]
     if xf:
-        out[-xf:] = out[-xf:] * (1 - ramp) + y[j - xf:j] * ramp
-    out = np.concatenate([out, y[j:]])[:target_n]
-    out = np.vstack([out, np.zeros((target_n - len(out), y.shape[1]), np.float32)])
+        head[-xf:] = head[-xf:] * (1 - ramp) + y[j - xf:j] * ramp
+    out = np.concatenate([head, tail])
+    if len(out) > target_n:  # the beat gap was smaller than the drop: trim before the tail, never the ending
+        keep = max(0, len(head) - (len(out) - target_n))
+        out = np.concatenate([head[:keep], tail])[:target_n]
+    if len(out) < target_n:
+        out = np.vstack([out, np.zeros((target_n - len(out), y.shape[1]), np.float32)])
     fade = int(0.3 * sr)  # the cut leaves under one beat too much: close it softly
     out[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)[:, None]
     return out
@@ -367,20 +377,28 @@ def build_hook(run, d, v):
     folder = run / "audio" / "variants"
     folder.mkdir(parents=True, exist_ok=True)
     line_f, memo = folder / f"{v['tag']}_L01.wav", folder / f"{v['tag']}_L01.json"
+    lang = ((jload(run / "state.json") or {}).get("settings") or {}).get("voice_language", "English")
+    master_engine = a["voice"].get("engine")
+    master_pace = a["voice"].get("settings", {}).get("pace")
+    # A memo is reused only for the same words, language, voice settings and the master's engine: a change to any
+    # of them would otherwise keep stale audio or switch voice halfway through the ad.
+    key = {"say": say, "lang": lang, "engine": master_engine, "pace": master_pace}, vrec.get("speaker", "Thoma"), vrec.get("kokoro_voice", "am_michael")
     line = jload(memo) if line_f.exists() else None
-    if not line or line["say"] != say:  # the same words are not read twice
-        lang = ((jload(run / "state.json") or {}).get("settings") or {}).get("voice_language", "English")
-        master_pace = a["voice"].get("settings", {}).get("pace")
+    if not line or dict(line.get("key") or []) != key[0] or line.get("speaker") != key[1] or line.get("kokoro_voice") != key[2]:
         with tempfile.TemporaryDirectory() as work:
             voice, settings, placed, _ = audio.read(run, [{"text": text, "say": say, "start_s": script["start_s"], "end_s": script["end_s"]}],
-                                                    {**vrec, **({"pace": master_pace} if master_pace else {})}, lang, work)
+                                                    {**vrec, **({"pace": master_pace} if master_pace else {})}, lang, work,
+                                                    only_engine=master_engine)
         line = placed[0]
         audio.write(line_f, line.pop("y"))
-        line.update(engine=voice["engine"], settings=settings)
+        line.update(engine=voice["engine"], settings=settings, key=list(key[0].items()), speaker=key[1], kokoro_voice=key[2])
         memo.write_text(json.dumps(line, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     n = int(round(d["plan"]["length_s"] * sr))
     track = audio.stem(run / a["voice"]["file"], n)
     track[int(old["start"] * sr):int(round(old["end"] * sr)) + 1] = 0
+    limit = (d["words"][1]["start"] - 0.05) if len(d["words"]) > 1 else d["plan"]["length_s"]
+    if line["end"] > limit:
+        sys.exit(f"ERROR  variants: hook B line ends at {line['end']:g} s and runs into the next line at {limit + 0.05:g} s")
     y, at = audio.stem(line_f, int(round((line["end"] - line["start"]) * sr))), int(round(line["start"] * sr))
     track[at:at + len(y)] += y
     words = [{"line": old["line"], "text": text, "start": line["start"], "end": line["end"], "words": line["words"]}, *d["words"][1:]]

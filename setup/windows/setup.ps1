@@ -22,9 +22,16 @@ if (-not (Test-Path $envFile)) { Copy-Item (Join-Path $Forge '.env.example') $en
 # 1. data folder: everything Content Forge installs or downloads goes here
 $data = Get-EnvValue 'FORGE_DATA_DIR'
 if (-not $data -or -not (Test-Path $data)) {
+  $warned = $false
   do {
     $data = (Read-Host 'Folder for Content Forge data (not on C:, e.g. D:\ContentForge)').Trim('" ')
-  } while (-not $data -or $data -match '^[Cc]:')
+    if ($data -match '^[Cc]:') {
+      if (-not $warned) {
+        Write-Host 'C: works, but is not recommended: setup, models and runs can need 45 GB+. Type the same path again to accept it.'
+        $warned = $true; $data = ''
+      }
+    }
+  } while (-not $data)
   New-Item -ItemType Directory -Force -Path $data | Out-Null
   Set-EnvValue 'FORGE_DATA_DIR' $data
 }
@@ -58,12 +65,18 @@ if ($missing) {
   }
 }
 
-# 4. install steps, then the check
+# 4. install steps, then the check (each step's exit code is kept: setup fails if any step or the check fails)
+$failed = @()
 foreach ($s in '2_base', '3_comfyui', '4_models') {
   Write-Host "`n=== $s ==="
   & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "$s.ps1")
+  if ($LASTEXITCODE -ne 0) { $failed += $s }
 }
 Write-Host "`n=== setup check ==="
 Push-Location $Forge
 & (Join-Path $data 'venv\Scripts\python.exe') tools\setup_check.py --fix
+$check = $LASTEXITCODE
 Pop-Location
+if ($failed.Count) { Write-Host ("Steps with failures: " + ($failed -join ', ')) }
+if ($failed.Count -or $check -ne 0) { exit 1 }
+exit 0

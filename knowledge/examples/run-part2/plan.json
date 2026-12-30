@@ -701,13 +701,15 @@
    "id": "F01",
    "text": "Keeps drinks hot for 12 hours",
    "source_url": "https://example.com/tapri-flask",
-   "checked_on": "2026-12-05"
+   "checked_on": "2026-12-05",
+   "source_quote": "Keeps drinks hot for 12 hours"
   },
   {
    "id": "F02",
    "text": "Double-wall vacuum steel",
    "source_url": "https://example.com/tapri-flask",
-   "checked_on": "2026-12-05"
+   "checked_on": "2026-12-05",
+   "source_quote": "Double-wall vacuum steel"
   }
  ],
  "placements": [

@@ -39,7 +39,7 @@ def files(radar_dir):
                            {"id": "K02", "type": "colour", "description": "brand red", "value": "#C8102E",
                             "source_url": "https://example.com", "status": "test only, needs brand approval"}]}
     strategy = {"audience": {"who": "w", "moment": "m", "awareness": "a", "funnel_stage": "Action"}, "insight": "i",
-                "proposition": "p", "hook_direction": "h", "proof_points": [{"point": "keeps hot 12 h", "source_url": "https://example.com/bottle"}],
+                "proposition": "p", "hook_direction": "h", "proof_points": [{"point": "Keeps drinks hot for 12 hours", "source_url": "https://example.com/bottle"}],
                 "mandatories": [], "evidence": [{"choice": "train setting", "radar_refs": ["C1-1", "B01"]}]}
     concept = {"concepts": [{"id": x, "title": x, "summary": "s", "why": "w"} for x in "ABC"], "chosen": "A", "chosen_hook": "H1",
                "hooks": [{"id": "H1", "on_screen": "Still hot?", "visual": "v", "radar_refs": ["B01"]},
@@ -79,7 +79,7 @@ def files(radar_dir):
                         "production_note": "n"}],
             "style": "cinematic", "brand_light": {"colour": "#C8102E", "kit_ref": "K02"},
             "facts": [{"id": "F01", "text": "Keeps drinks hot for 12 hours", "source_url": "https://example.com/bottle",
-                       "checked_on": "2026-12-05"}],
+                       "checked_on": "2026-12-05", "source_quote": "Keeps drinks hot for 12 hours"}],
             "placements": [{"platform": "Instagram Reels", "format": "9:16", "size_px": "1080x1920",
                             "safe_zone": "keep 250 px top, 340 px bottom clear"}],
             "review": {"verdict": "ready", "notes": [], "at": "2026-12-05T11:40",
@@ -169,6 +169,11 @@ CASES = [
      lambda d: (asset(d, "A02").update(route="made in edit", fact_refs=["F01"]), asset(d, "A02").pop("kit_ref")),
      "Exact needs a kit_ref"),
     ("fact checked_on not a date", lambda d: d["plan"]["facts"][0].update(checked_on="whenever"), "checked_on must be a date"),
+    ("fact without source quote", lambda d: d["plan"]["facts"][0].pop("source_quote"), "source_quote"),
+    ("proof point not copied", lambda d: d["strategy"]["proof_points"][0].update(point="keeps hot 12 h"), "proof_points word for word"),
+    ("ad copy claim without fact", lambda d: d["concept"]["ad_copy"].update(primary_text="MRP 1299, now 699."), "ad_copy primary_text"),
+    ("hook claim without fact", lambda d: d["concept"]["hooks"][0].update(on_screen="Rated 5 stars"), "H1 on_screen"),
+    ("hook fact ref unknown", lambda d: d["concept"]["hooks"][0].update(fact_refs=["F09"]), "hook/ad_copy fact_refs not in plan.facts"),
 ]
 
 
@@ -228,6 +233,24 @@ def test_exact_price_card_from_a_locked_fact_passes(setup, capsys):
     run, data = setup
     d = copy.deepcopy(data)
     asset(d, "A03").update(truth_tag="Exact")  # 'Stats / numbers' card, made in edit, fact_refs F01
+    code, out = check(run, d, capsys)
+    assert code == 0, out
+
+
+def test_clock_and_narrative_times_need_no_fact(setup, capsys):
+    """Story times are not claims: 'Packed at 6 am.' and '10 hours later...' stay valid without fact_refs."""
+    run, data = setup
+    d = copy.deepcopy(data)
+    d["concept"]["hooks"][0].update(on_screen="Packed at 6 am.")
+    d["concept"]["script"][0].update(on_screen_text="10 hours later...")
+    code, out = check(run, d, capsys)
+    assert code == 0, out
+
+
+def test_claim_with_fact_refs_passes(setup, capsys):
+    run, data = setup
+    d = copy.deepcopy(data)
+    d["concept"]["ad_copy"].update(primary_text="Keeps drinks hot for 12 hours. Shop now.", fact_refs=["F01"])
     code, out = check(run, d, capsys)
     assert code == 0, out
 

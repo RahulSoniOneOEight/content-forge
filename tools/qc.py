@@ -164,7 +164,8 @@ def measure(run):
         cs = measure_one(video, plan, e, generated)
         ok = all(c["ok"] for c in cs)
         results.append({"file": video.relative_to(run).as_posix(), "kind": kind, "ok": ok, "checks": cs})
-        print(f"{'OK' if ok else 'FAIL':6} {video.name}: " + ", ".join(f"{c['id']}" + ("" if c["ok"] else f" ({c['value']})") for c in cs if not c["ok"]) or "all checks pass")
+        failed = ", ".join(f"{c['id']} ({c['value']})" for c in cs if not c["ok"])
+        print(f"{'OK' if ok else 'FAIL':6} {video.name}: " + (failed or "all checks pass"))
     if not results:
         sys.exit("ERROR  no render in renders/master/: run tools/compose.py render first")
     frames(run, run / results[0]["file"], edit)

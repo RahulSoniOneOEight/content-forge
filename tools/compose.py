@@ -25,7 +25,7 @@ extra = layers a production note asks for that are not plan assets (labels, call
 Boxes are [x, y, w, h] in output px, or "full". Text must sit inside the safe zone of every placement (strictest
 margins of knowledge/platforms.md); a box outside it, a missing box, or text that cannot fit at 36 px is refused.
 """
-import hashlib, json, math, re, shutil, subprocess, sys
+import hashlib, html, json, math, re, shutil, subprocess, sys
 from datetime import datetime
 from pathlib import Path
 
@@ -64,6 +64,25 @@ def quoted(text):
 def first_hex(text):
     m = re.search(r"#[0-9A-Fa-f]{6}", text or "")
     return m.group(0) if m else None
+
+
+def esc(value):
+    """Text for a template: HTML-escaped, so a quote or '<' in a recipe or plan cannot close a tag or an attribute."""
+    return html.escape(str(value if value is not None else ""), quote=True)
+
+
+def css_value(value, default=""):
+    """A recipe CSS value: no tag, declaration break, quote or comment characters; falls back to default."""
+    s = str(value if value is not None else default)
+    return default if re.search(r"[<>\"'{};]|/\*|\*/|expression\(", s, re.I) else s.strip()
+
+
+def inside(run, path):
+    """True when path resolves inside the run folder (an absolute path or '..' is not)."""
+    try:
+        return Path(path).resolve().is_relative_to(Path(run).resolve())
+    except OSError:
+        return False
 
 
 def render_template(name, ctx):
@@ -144,7 +163,10 @@ def build(run, variant=None):
     W, H = SIZES[size]
     top, bottom, left, right = SAFE[size]
     brand = {"accent": (plan.get("brand_light") or {}).get("colour", "#E91C24"), "ink": "#FFFFFF", "ground": "#111418",
-             "font": "Montserrat", **recipe.get("brand", {})}
+             "font": "Montserrat", **(recipe.get("brand") or {})}
+    brand = {"accent": css_value(brand["accent"], "#E91C24"), "ink": css_value(brand["ink"], "#FFFFFF"),
+             "ground": css_value(brand["ground"], "#111418"),
+             "font": brand["font"] if re.match(r"^[A-Za-z0-9 \-]{1,40}$", str(brand["font"])) else "Montserrat"}
     files = {i["asset"]: i for i in treat_rec["items"]} | {i["asset"]: {**i, "out": i["file"], "media": i.get("media", "video")}
                                                             for i in generated.get("items", []) if i.get("status", "pass") == "pass"}
     rec_assets, groups = recipe.get("assets", {}), recipe.get("groups", [])
@@ -158,6 +180,9 @@ def build(run, variant=None):
     (comp / "assets").mkdir()
 
     def asset_file(rel):
+        if not inside(run, run / rel) or not (run / rel).is_file():
+            problems.append(f"asset file is not a file in the run folder: {rel}")
+            return ""
         dst = comp / "assets" / Path(rel).name
         if not dst.exists():
             shutil.copyfile(run / rel, dst)
@@ -188,8 +213,32 @@ def build(run, variant=None):
             start = round(float(r.get("in", 0)), 3)
             end = round(float(r.get("out", dur)), 3)
             ctx = {"id": f"{sid}-{aid}", "x": b[0], "y": b[1], "w": b[2], "h": b[3], "z": r.get("z", z), "start": start,
-                   "dur": round(end - start, 3), "text": "", "v": r.get("v", {}), "words": shot_words, "brand": brand,
+                   "dur": round(end - start, 3), "text": "", "v": dict(r.get("v") or {}), "words": shot_words, "brand": brand,
                    "src": "", "kind": "image", "fps": FPS, **extra}
+            # Recipe and plan values are untrusted text: escape copy, keep CSS values to safe characters.
+            ctx["text"] = esc(ctx.get("text", ""))
+            if ctx.get("text_words"):
+                ctx["text_words"] = [{**w, "t": esc(w.get("t", ""))} for w in ctx["text_words"]]
+            if extra.get("chars"):
+                ctx["chars"] = [esc(c) for c in extra["chars"]]
+            v = {}
+            for k, val in ctx["v"].items():
+                if isinstance(val, str):
+                    v[k] = esc(val) if k in ("claim", "stat", "source", "label", "suffix", "title", "sub", "headline",
+                                             "plate", "matte") else css_value(val, "")
+                else:
+                    v[k] = val
+            ctx["v"] = v
+            if name == "text-behind":
+                if not v.get("plate") or not v.get("matte"):
+                    problems.append(f"{aid}: text-behind needs v.plate and v.matte (run-relative image paths) in edit_recipe.json")
+                else:
+                    for vk in ("plate", "matte"):
+                        if not inside(run, run / v[vk]) or not (run / v[vk]).is_file():
+                            problems.append(f"{aid}: text-behind v.{vk} is not a file in the run folder: {v[vk]}")
+                        else:
+                            v[vk] = asset_file(v[vk])
+                ctx.setdefault("size", TEXT_SIZE["L5"])
             st, mk, sc = render_template(name, ctx)
             styles.append(st); marks.append(mk); scripts.append(sc)
             layers.append({"asset": aid, "template": name, "box": b, "z": ctx["z"], "in": start, "out": end, **layer_info})
@@ -261,12 +310,16 @@ def build(run, variant=None):
                         problems.append(f"{aid}: an L6 graphic needs a template in edit_recipe.json")
                         continue
                     b = box_of(r.get("box"), aid, True)
+                    if not in_safe(b):
+                        problems.append(f"{aid}: graphic box {b} is outside the safe zone (x {left}-{W - right}, y {top}-{H - bottom})")
                     extra = {"_rec": r}
                     if name == "chart":
                         v = r.get("v", {})
                         flat = v.get("flat_at")
                         rows, bar_w = wave_rows(b[2], b[3], dur, None if flat is None else flat - s0, aid, brand["accent"], v.get("label_size", 28))
-                        extra.update(rows=rows, bar_w=bar_w, bars=v.get("bars", []))
+                        bars = [{**x, "label": esc(x.get("label", "")), "suffix": esc(x.get("suffix", "")),
+                                 "colour": css_value(x.get("colour", ""), brand["accent"])} for x in v.get("bars", [])]
+                        extra.update(rows=rows, bar_w=bar_w, bars=bars)
                     elif name == "ui-overlay":
                         extra["chars"] = list(r.get("text") or quoted(a.get("description", "")))
                     add(name, aid, b, Z["L6"], extra, {})

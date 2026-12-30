@@ -118,11 +118,14 @@ def main(fix):
         shutil.copy(ROOT / ".env.example", ROOT / ".env")
         env = env_file()
 
-    # 1. data drive: everything Content Forge installs lives under FORGE_DATA_DIR, never on C:
+    # 1. data folder: everything Content Forge installs lives under FORGE_DATA_DIR (another drive is better, C: is a WARN)
     data = env.get("FORGE_DATA_DIR", "")
-    ok_data = bool(data) and Path(data).exists() and not data.lower().startswith("c:")
-    add(ok_data, "FORGE_DATA_DIR set, exists, not on C:", f"'{data}' is empty, missing or on C:",
-        "set FORGE_DATA_DIR in .env to the data folder (e.g. S:\\ContentForge)")
+    ok_data = bool(data) and Path(data).exists()
+    add(ok_data, "FORGE_DATA_DIR set and exists", f"'{data}' is empty or missing",
+        "set FORGE_DATA_DIR in .env to the data folder (e.g. D:\\ContentForge)")
+    if ok_data and data.lower().startswith("c:"):
+        results.append(("WARN", f"FORGE_DATA_DIR is on C: ({data})",
+                        "setup, models and runs can need 45 GB+; a drive with room is better", "change FORGE_DATA_DIR in .env"))
     if not ok_data:
         return report()
     D = Path(data)

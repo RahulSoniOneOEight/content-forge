@@ -109,7 +109,9 @@ def test_the_banned_words_come_from_the_writing_guide():
 # --- in a run ----------------------------------------------------------------------------------------------------
 
 def test_validate_warns_and_never_fails(tmp_path, capsys):
-    run, c = example(tmp_path, hooks=hooks("Unlock the ultimate chai", "12 hours. Still hot."), chosen_hook="H1")
+    hk = hooks("Unlock the ultimate chai", "12 hours. Still hot.")
+    hk[1]["fact_refs"] = ["F01"]  # the claim points at the locked fact; wording checks still only warn
+    run, c = example(tmp_path, hooks=hk, chosen_hook="H1")
     assert validate.check_file(run, "concept.json") == 0
     out = capsys.readouterr().out
     assert out.startswith("OK") and "WARN" in out and "'unlock'" in out and "H2 scores 10/10" in out

@@ -24,10 +24,12 @@ def _video(v):
     files = [{"quality": f.get("quality"), "width": f.get("width"), "height": f.get("height"), "fps": f.get("fps"),
               "type": f.get("file_type"), "url": f["link"]} for f in v["video_files"] if f.get("width")]
     mp4 = [f for f in files if f["type"] == "video/mp4"] or files
-    best = max(mp4, key=lambda f: f["width"] * f["height"])
+    best = max(mp4, key=lambda f: f["width"] * f["height"]) if mp4 else None  # no sized file: keep the result unsized
     return candidate("pexels", v["id"], "video", v["url"], v["user"]["name"], v["user"]["url"], LICENCES["pexels"],
-                     title=v["url"].rstrip("/").split("/")[-1], duration_s=v["duration"], width=best["width"],
-                     height=best["height"], fps=best["fps"], preview_url=v["image"], download_url=best["url"], files=files)
+                     title=v["url"].rstrip("/").split("/")[-1], duration_s=v.get("duration"),
+                     width=best["width"] if best else None, height=best["height"] if best else None,
+                     fps=(best or {}).get("fps"), preview_url=v.get("image", ""), download_url=best["url"] if best else "",
+                     files=files)
 
 
 def _photo(p):

@@ -8,7 +8,7 @@ $Cfg = @{}
 foreach ($l in Get-Content $envFile) { if ($l -match '^\s*([A-Z_]+)\s*=\s*(.*?)\s*$') { $Cfg[$Matches[1]] = $Matches[2] } }
 $D = $Cfg['FORGE_DATA_DIR']
 if (-not $D -or -not (Test-Path $D)) { throw "FORGE_DATA_DIR in $envFile is empty or missing: '$D'" }
-if ($D -match '^[Cc]:') { throw "FORGE_DATA_DIR must not be on C: ($D)" }
+if ($D -match '^[Cc]:') { Write-Host "WARN  FORGE_DATA_DIR is on C: ($D): setup, models and runs can need 45 GB+; another drive is better" }
 
 # lite = stock, edit, render and English voice; full = also the local AI models (NVIDIA GPU, 8 GB+).
 $Level = if ($Cfg['FORGE_LEVEL']) { $Cfg['FORGE_LEVEL'].ToLower() } else { 'full' }
@@ -54,6 +54,7 @@ function Fetch($url, $dest) {
   $ErrorActionPreference = 'Continue'
   & curl.exe -L --fail --retry 5 --retry-delay 5 -C - -o $dest $url
   if ($LASTEXITCODE -ne 0) { throw "download failed (curl $LASTEXITCODE): $url" }
+  if (-not (Test-Path $dest) -or (Get-Item $dest).Length -eq 0) { throw "download left an empty file: $url" }
   Set-Content "$dest.ok" $url
 }
 

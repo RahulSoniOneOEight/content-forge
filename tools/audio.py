@@ -216,14 +216,19 @@ def voice(run):
     print(f"voice: {v['engine']}, {len(placed)} lines -> audio/voice.wav, words.json")
 
 
-def read(run, lines, rec, lang, work):
-    """Read the lines with each engine and setting in turn until one take passes; returns (voice, settings, placed lines, tries)."""
+def read(run, lines, rec, lang, work, only_engine=None):
+    """Read the lines with each engine and setting in turn until one take passes; returns (voice, settings, placed lines, tries).
+    only_engine keeps a variant on the engine the master voice used, so one ad never changes voice halfway."""
     base = {"speaker": rec.get("speaker", "Thoma"), "pace": rec.get("pace", "moderate"),
             "kokoro_voice": rec.get("kokoro_voice", "am_michael"), "lang": lang}
     t = {"tighten_max": MAX_TIGHTEN}  # Parler is random: a third Parler read is a fresh sample, not a repeat
     attempts = [{**base, "engine": "indic-parler", **t}, {**base, "engine": "indic-parler", "pace": "fast-paced", **t},
                 {**base, "engine": "indic-parler", "pace": "fast-paced", **t},
                 {**base, "engine": "kokoro", "speed": 1.0}, {**base, "engine": "kokoro", "speed": 1.15}]
+    if only_engine:
+        attempts = [v for v in attempts if v["engine"] == only_engine]
+        if not attempts:
+            sys.exit(f"ERROR  unknown voice engine {only_engine!r}")
     tries = []
     for v in attempts:
         try:

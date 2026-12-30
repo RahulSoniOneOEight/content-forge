@@ -53,8 +53,8 @@ def openverse(query, media="images", orientation=None, n=20, page=1):
     data = get_json(OPENVERSE + f"{media}/", params)
     out = []
     for r in data.get("results", []):
-        if r.get("license") not in CC:
-            continue
+        if r.get("license") not in CC or not r.get("foreign_landing_url") or not r.get("url"):
+            continue  # an item without its page or file link cannot be checked or downloaded
         name, credit, group = CC[r["license"]]
         lic = {"name": f"{name} {r.get('license_version') or ''}".strip(), "url": r.get("license_url") or "",
                "ads_ok": True, "credit": credit, "group": group,
@@ -150,8 +150,11 @@ def archive(query, media="video", orientation=None, n=20, page=1):
         name, credit, group = lic
         ident = d["identifier"]
         subj = d.get("subject") or []
+        creator = d.get("creator")
+        if isinstance(creator, list):
+            creator = creator[0] if creator else "unknown"
         c = candidate("archive", ident, media, f"https://archive.org/details/{ident}",
-                      d["creator"][0] if isinstance(d.get("creator"), list) else d.get("creator") or "unknown", "",
+                      creator or "unknown", "",
                       _lic(name, d["licenseurl"], credit, group, "Uploader-declared licence: confirm on the item page."),
                       title=d.get("title") or ident, tags=subj if isinstance(subj, list) else [subj],
                       preview_url=f"https://archive.org/services/img/{ident}", download_url=f"https://archive.org/metadata/{ident}")

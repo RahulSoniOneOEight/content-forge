@@ -503,13 +503,19 @@
      },
      "checked_on": {
       "type": "string"
+     },
+     "source_quote": {
+      "type": "string",
+      "minLength": 1,
+      "description": "the words on the source page the fact is copied from (tools/check_facts.py looks for them)"
      }
     },
     "required": [
      "id",
      "text",
      "source_url",
-     "checked_on"
+     "checked_on",
+     "source_quote"
     ],
     "additionalProperties": false
    }

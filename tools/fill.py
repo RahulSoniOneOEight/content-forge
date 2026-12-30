@@ -221,7 +221,8 @@ def style_of(sid):
 
 def stylise_clip(clip, style, out_mp4, seed, image_model, prompt, motion, size, max_s=MAX_STYLISE_S):
     """Keyframe from the clip, restyled, then animated with Wan. Clips over max_s are refused (they drift)."""
-    secs = video_seconds(clip)
+    total = video_seconds(clip)
+    secs = total - HANDLE if total > HANDLE + 0.05 else total  # treat.py kept HANDLE_S of head/tail room: not shot time
     if secs > max_s + 1e-3:
         raise RuntimeError(f"{Path(clip).name} is {secs:.2f} s: stylise works on clips of {max_s:g} s or less")
     if not style.get("stylise"):
@@ -260,6 +261,14 @@ def check_asset(aid, rec, asset, state):
     return None
 
 
+def inside(run, path):
+    """True when path resolves inside the run folder (an absolute path or '..' is not)."""
+    try:
+        return Path(path).resolve().is_relative_to(Path(run).resolve())
+    except OSError:
+        return False
+
+
 def new_try(run, plan, rec, asset, item):
     aid, n = asset["id"], len(item["tries"]) + 1
     size = SIZES[plan["master_format"]]
@@ -272,7 +281,8 @@ def new_try(run, plan, rec, asset, item):
     with jobs.slot(run, "gpu", f"fill {aid} try {n}"):
         if asset["route"] == STYLISE_ROUTE:
             treat = jload(run / "treat.json", {"items": []})
-            clip = next((run / i["out"] for i in treat["items"] if i["asset"] == rec["clip"]), None)
+            clip = next((run / i["out"] for i in treat["items"] if i["asset"] == rec["clip"]
+                         and inside(run, run / i["out"]) and (run / i["out"]).is_file()), None)
             if clip is None:
                 raise RuntimeError(f"{aid}: {rec['clip']} has no treated clip (run treat.py first)")
             style = style_of(rec["style"])
@@ -285,11 +295,15 @@ def new_try(run, plan, rec, asset, item):
             keys = ", ".join(style["prompt_keywords"])
             st = rec["still"]
             if st["model"] == "flux" and st.get("file"):  # chosen from `stills`
+                if not inside(run, run / st["file"]) or not (run / st["file"]).is_file():
+                    raise RuntimeError(f"{aid}: still file is not in the run folder: {st['file']}")
                 png, models = run / st["file"], models_of(workflow("flux_still", PROMPT="", WIDTH=0, HEIGHT=0, SEED=0, PREFIX=""))
             elif st["model"] == "flux":
                 png = out / f"{aid}_t{n}_still.png"
                 models = still(f"{st['prompt']}, {keys}", size[0], seed, png)
             else:
+                if not inside(run, run / st["file"]) or not (run / st["file"]).is_file():
+                    raise RuntimeError(f"{aid}: still file is not in the run folder: {st['file']}")
                 png, models = run / st["file"], []
             lut = run / "assets" / "treated" / "look.cube" if not style.get("stylise") else None
             avoid = ", ".join(([rec["avoid"]] if rec.get("avoid") else []) + style["avoid_keywords"] + [WAN_NEGATIVE])

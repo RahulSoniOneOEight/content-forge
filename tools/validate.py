@@ -37,6 +37,14 @@ ROUTES = {"Exact": {"brand kit", "made in edit"}, "Demo": {"brand kit"} | STOCK,
 CLAIMS = {"Stats / numbers", "Quote / testimonial text", "Offer / price text", "MRP strike-through", "Promo code",
           "Trust seal / certification", "Review card / stars", "Chart / data graphic", "Comparison table"}
 PRICE = {"Offer / price text", "MRP strike-through"}
+# Copy that states a claim (price, rating, spec, count) needs fact_refs. A clock time or "10 hours later" is story.
+CLAIM_COPY = re.compile(
+    r"₹|rs\.?\s*\d|\$\s*\d|\bmrp\b|\b\d[\d,]*\s*%"
+    r"|\b\d(?:\.\d+)?\s*(?:stars?|★|/5)\b|\brated\b|\breviews?\b|\b(?:no\.?|number)\s*1\b|#1\b"
+    r"|\b\d[\d,]*\s*(?:hours?|hrs?|minutes?|mins?|days?|weeks?|months?|years?|gm|kg|ml|litres?|liters?|mah|mm|cm|inches?|pcs|pieces?|units?|customers?|buyers?|users?|orders?)\b",
+    re.I)
+NARRATIVE_TIME = re.compile(r"\b\d[\d,]*\s*(?:hours?|hrs?|minutes?|mins?|days?)\s+later\b", re.I)
+CLOCK_TIME = re.compile(r"\b\d{1,2}(?::\d{2})?\s?(?:am|pm|o'?clock)\b", re.I)
 TOL = 0.05  # seconds
 WPS = {"English": 2.5, "Hindi": 2.2, "Hinglish": 2.2}  # most voiceover words per second (knowledge/writing_guide.md)
 HOOK_WORDS, CTA_MIN_S, SHOT_S = 7, 2.0, (1.0, 5.0)
@@ -147,6 +155,15 @@ def strategy_errors(s, r):
     return errs
 
 
+def copy_claim_errors(text, where, refs):
+    """Claim-like numbers, prices and ratings in copy that has no fact_refs pointing into plan.facts."""
+    if not text or refs:
+        return []
+    t = CLOCK_TIME.sub(" ", NARRATIVE_TIME.sub(" ", str(text)))
+    m = CLAIM_COPY.search(t)
+    return [f"{where}: '{m.group(0).strip()}' states a claim or number: add fact_refs"] if m else []
+
+
 def concept_errors(c, r):
     errs = []
     ids = [x["id"] for x in c["concepts"]]
@@ -164,12 +181,18 @@ def concept_errors(c, r):
     for h in c["hooks"]:
         if len(h["on_screen"].split()) > HOOK_WORDS:
             errs.append(f"{h['id']}: hook text has {len(h['on_screen'].split())} words (at most {HOOK_WORDS})")
+        for field in ("on_screen", "spoken"):
+            errs += copy_claim_errors(h.get(field), f"{h['id']} {field}", h.get("fact_refs"))
     pace = WPS.get(c["language_plan"]["voiceover"])
     for line in c["script"]:
         words, secs = len((line.get("voiceover") or "").split()), line["end_s"] - line["start_s"]
         if pace and secs > 0 and words / secs > pace:
             errs.append(f"script {line['beat']} {line['start_s']:g}-{line['end_s']:g} s: {words} voiceover words is "
                         f"{words / secs:.1f}/s (at most {pace}/s in {c['language_plan']['voiceover']}): cut words")
+        for field in ("voiceover", "on_screen_text"):
+            errs += copy_claim_errors(line.get(field), f"script {line['beat']} {field}", line.get("fact_refs"))
+    for field in ("headline", "primary_text"):
+        errs += copy_claim_errors(c["ad_copy"].get(field), f"ad_copy {field}", c["ad_copy"].get("fact_refs"))
     if c["script"]:
         last = max(c["script"], key=lambda x: x["start_s"])
         if last["end_s"] - last["start_s"] < CTA_MIN_S - TOL:
@@ -184,6 +207,9 @@ def concept_errors(c, r):
         bad = sorted({f for line in c["script"] for f in line.get("fact_refs", [])} - facts)
         if bad:
             errs.append(f"script fact_refs not in plan.facts: {bad}")
+        bad = sorted(({f for h in c["hooks"] for f in h.get("fact_refs", [])} | set(c["ad_copy"].get("fact_refs", []))) - facts)
+        if bad:
+            errs.append(f"hook/ad_copy fact_refs not in plan.facts: {bad}")
     return errs
 
 
@@ -274,6 +300,13 @@ def plan_errors(p, r):
     for f in p["facts"]:
         if not re.match(r"^\d{4}-\d{2}-\d{2}$", str(f.get("checked_on", ""))):
             errs.append(f"{f['id']}: checked_on must be a date (YYYY-MM-DD), not {f.get('checked_on')!r}")
+        if not str(f.get("source_quote", "")).strip():
+            errs.append(f"{f['id']}: source_quote is required: the words on the source page the fact is copied from")
+    if r.ok("strategy"):
+        have = {f["text"].strip().lower() for f in p["facts"]}
+        miss = [x["point"] for x in r.strategy.get("proof_points", []) if x["point"].strip().lower() not in have]
+        if miss:
+            errs.append(f"plan.facts does not copy these strategy proof_points word for word: {miss}")
     if r.ok("brief") and abs(p["length_s"] - r.brief["short_brief"]["length_s"]) > TOL:
         errs.append(f"length_s {p['length_s']} differs from the brief ({r.brief['short_brief']['length_s']})")
     fmt = r.settings().get("master_format")

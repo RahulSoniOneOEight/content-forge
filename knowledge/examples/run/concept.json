@@ -48,7 +48,10 @@
   {
    "id": "H3",
    "on_screen": "12 hours. Still hot.",
-   "visual": "Steam rising from a steel cup at dusk"
+   "visual": "Steam rising from a steel cup at dusk",
+   "fact_refs": [
+    "F01"
+   ]
   }
  ],
  "script": [
@@ -115,6 +118,9 @@
  },
  "ad_copy": {
   "primary_text": "Packed at 6 am, still hot at 6 pm. The Tapri flask keeps chai hot for 12 hours. Shop now.",
-  "headline": "Hot chai, all journey long"
+  "headline": "Hot chai, all journey long",
+  "fact_refs": [
+   "F01"
+  ]
  }
 }

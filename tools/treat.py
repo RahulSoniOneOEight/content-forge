@@ -230,6 +230,14 @@ def treat_kit(run, item, rec):
 KEYS = {"use", "in_s", "box", "rotate", "blur", "darken", "grade", "crop", "remove", "cutout", "pack"}
 
 
+def inside(run, path):
+    """True when path resolves inside the run folder (an absolute path or '..' is not)."""
+    try:
+        return Path(path).resolve().is_relative_to(Path(run).resolve())
+    except OSError:
+        return False
+
+
 def check_recipe(aid, rec, is_kit):
     unknown = set(rec) - KEYS
     if unknown:
@@ -244,7 +252,7 @@ def check_recipe(aid, rec, is_kit):
 def real_pack(run, a, rec):
     """The brand's own product for a "stock + real pack" clip: its kit file, cropped or cut out, never graded."""
     kit = next((k for k in (jload(run / "brief.json") or {}).get("brand_kit", []) if k["id"] == a.get("kit_ref")), {})
-    if not kit.get("file") or not (run / kit["file"]).exists():
+    if not kit.get("file") or not inside(run, run / kit["file"]) or not (run / kit["file"]).exists():
         sys.exit(f"ERROR  {a['id']}: its real pack {a.get('kit_ref')} has no file in the brand kit")
     check_recipe(f"{a['id']} pack", rec, True)
     item = {"asset": a["id"], "kit_ref": a["kit_ref"], "source": kit["file"], "out": f"assets/treated/{a['id']}_pack.png", "ops": [],
@@ -294,6 +302,8 @@ def main(run, size=None, only=None, over=None):
         rec = recipe.get(aid, {})
         use = rec.get("use", "pick")
         f = s[use]["file"]
+        if not inside(run, run / f) or not (run / f).is_file():
+            sys.exit(f"ERROR  {aid}: source file {f!r} is not a file in the run folder")
         is_kit = f.startswith("kit/")
         check_recipe(aid, rec, is_kit)
         suffix = Path(f).suffix.lower()

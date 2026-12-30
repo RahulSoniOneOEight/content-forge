@@ -87,15 +87,22 @@ def main(out, do_render):
     p = hf.run(["check", "--json"], cwd=proj, timeout=600)
     report = json.loads(p.stdout[p.stdout.index("{"):]) if "{" in p.stdout else {}
     lint = report.get("lint", {})
+    bad = 0
     print(f"check: ok={report.get('ok')} lint errors={lint.get('errorCount')} warnings={lint.get('warningCount')}")
     for sec in ("lint", "layout", "craft", "contrast"):
         for f in (report.get(sec) or {}).get("findings", []):
             if f.get("severity") == "error":
-                print(f"  ERROR {sec}: {f.get('code')} {f.get('message', '')[:160]}")
+                print(f"  ERROR {sec}: {f.get('code')} {f.get('message', '')[:160]}"); bad += 1
+    if p.returncode != 0 or not report.get("ok"):
+        bad += 1
+        print(f"  ERROR hyperframes check failed (exit {p.returncode}): {(p.stderr or p.stdout)[-300:]}")
     if do_render:
         mp4 = Path(out).resolve() / "template_gallery.mp4"
         r = hf.run(["render", "--fps", "30", "--quality", "draft", "--output", str(mp4)], cwd=proj, timeout=1800)
         print(r.stdout[-600:] if r.returncode == 0 else r.stderr[-1500:])
+        if r.returncode != 0:
+            bad += 1
+    report["_errors"] = bad
     return report
 
 
@@ -103,4 +110,4 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         print(__doc__); sys.exit(1)
     rep = main(sys.argv[1], "--render" in sys.argv)
-    sys.exit(0 if (rep.get("lint") or {}).get("errorCount") == 0 else 1)
+    sys.exit(0 if rep.get("ok") and rep.get("_errors") == 0 else 1)

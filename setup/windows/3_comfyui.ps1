@@ -28,5 +28,9 @@ Step 'ComfyUI GPU check' {
   if ($out -notmatch 'True') { throw 'ComfyUI torch cannot see the GPU' }
 }
 
-if ($script:Failed.Count) { Log "FINISHED WITH FAILURES: $($script:Failed -join ', ')" } else { Log 'FINISHED OK' }
+if ($script:Failed.Count) {
+  Log "FINISHED WITH FAILURES: $($script:Failed -join ', ')"
+  exit 1                                            # no .done marker: the next setup run tries again
+}
+Log 'FINISHED OK'
 Set-Content "$D\setup\logs\3_comfyui.done" (Get-Date)

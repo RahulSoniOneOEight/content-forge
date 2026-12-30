@@ -298,3 +298,30 @@ def test_a_folder_that_stays_locked_says_what_to_do(tmp_path, monkeypatch):
     monkeypatch.setattr(hf.time, "sleep", lambda s: None)
     with pytest.raises(SystemExit, match="another program"):
         hf.clear(tmp_path)
+
+
+def test_recipe_text_and_values_cannot_inject_markup(run):
+    """Recipe text is escaped and recipe CSS values are restricted: a quote or '<' cannot break out of a template."""
+    recipe(run, lambda d: d["assets"]["A02"].update(text="<img src=x onerror=alert(1)>"))
+    recipe(run, lambda d: d["assets"]["A02"].update(v={"colour": "#fff;}</style><script>alert(2)</script>"}))
+    compose.build(run)
+    html = scene(run, "SH01")
+    assert "<img src=x" not in html and "&lt;img" in html
+    assert "alert(2)" not in html and "</style><script>" not in html
+
+
+def test_text_behind_needs_plate_and_matte(run):
+    recipe(run, lambda d: d["assets"]["A02"].update(template="text-behind"))
+    with pytest.raises(SystemExit, match="text-behind needs v.plate and v.matte"):
+        compose.build(run)
+
+
+def test_text_behind_copies_plate_and_matte_into_the_project(run):
+    Image.new("RGB", (64, 64), "navy").save(run / "assets/plate.jpg")
+    Image.new("RGBA", (64, 64), (0, 0, 0, 0)).save(run / "assets/matte.png")
+    recipe(run, lambda d: d["assets"]["A02"].update(
+        template="text-behind", v={"plate": "assets/plate.jpg", "matte": "assets/matte.png"}))
+    compose.build(run)
+    html = scene(run, "SH01")
+    assert (run / "compose/assets/plate.jpg").exists() and (run / "compose/assets/matte.png").exists()
+    assert 'src="assets/plate.jpg"' in html and 'src="assets/matte.png"' in html

@@ -77,33 +77,37 @@ def unsourced(text, sources):
 
 
 def score_hook(text, language="English", strategy=None, brief=None, sources=""):
-    """{"parts": {part: 0-2 or None}, "total": 0-10 or None, "formula": name or None, "notes": [...]}"""
+    """{"parts": {part: 0-2 or None}, "total": 0-10 or None, "formula": name or None, "notes": [...]}
+    Drafting without a brief or sources (--text): truth and picture words are not checked (None, total None)."""
     ws, notes = words(text), []
     n = len(text.split())
     parts = dict.fromkeys(PARTS)
+    draft = strategy is None and brief is None and not sources
     parts["length"] = 0 if n > HOOK_WORDS else 1 if n < 2 else 2
     if n > HOOK_WORDS:
         notes.append(f"{n} words (at most {HOOK_WORDS})")
-    loose = unsourced(text, sources) if strategy is not None or sources else []
-    parts["truth"] = 0 if loose else 2
-    if loose:
-        notes.append(f"no source for {', '.join(repr(x) for x in loose)}")
+    if not draft:
+        loose = unsourced(text, sources)
+        parts["truth"] = 0 if loose else 2
+        if loose:
+            notes.append(f"no source for {', '.join(repr(x) for x in loose)}")
     if language != "English":
         return {"parts": parts, "total": None, "formula": None, "notes": notes}
     name = next((f for f, p in formulas() if p.search(text.strip())), None)
     parts["formula"] = 2 if name else 1
-    picture = picture_words(strategy, brief)
-    near = {w for w in ws if any(w == p or (len(w) >= 5 and len(p) >= 5 and w[:5] == p[:5]) for p in picture)}
-    parts["specific"] = 2 if NUMBER.search(text) or len(near) >= 2 else 1 if near else 0
-    if not parts["specific"]:
-        notes.append("nothing a viewer could picture: no number, no product word, no word from the strategy's moment")
+    if not draft:
+        picture = picture_words(strategy, brief)
+        near = {w for w in ws if any(w == p or (len(w) >= 5 and len(p) >= 5 and w[:5] == p[:5]) for p in picture)}
+        parts["specific"] = 2 if NUMBER.search(text) or len(near) >= 2 else 1 if near else 0
+        if not parts["specific"]:
+            notes.append("nothing a viewer could picture: no number, no product word, no word from the strategy's moment")
     turn = "?" in text or name in ("Moment and problem", "Old way, new way", "Contrarian flip")
     parts["tension"] = 2 if TENSION & set(ws) else 1 if turn else 0
     if not parts["tension"]:
         notes.append("nothing goes wrong or is at stake")
     if OPENERS.search(text):
         notes.append("opens with a greeting or preamble")
-    return {"parts": parts, "total": sum(parts.values()), "formula": name, "notes": notes}
+    return {"parts": parts, "total": None if draft else sum(parts.values()), "formula": name, "notes": notes}
 
 
 def verdict(total):
@@ -137,7 +141,7 @@ def review(concept, strategy=None, brief=None, plan=None):
         warn.append(f"chosen hook {concept['chosen_hook']} scores {mine}/10, {best} scores {totals[best]}/10: say in the hand-back why it stays")
     lines = [(f"hook {h['id']}", h.get(k), k == "spoken") for h in concept["hooks"] for k in ("on_screen", "spoken")]
     lines += [(f"script {l['beat']}", l.get(k), k == "voiceover") for l in concept["script"] for k in ("voiceover", "on_screen_text")]
-    lines += [(f"ad copy {k.replace('_', ' ')}", v, False) for k, v in concept["ad_copy"].items()]
+    lines += [(f"ad copy {k.replace('_', ' ')}", v, False) for k, v in concept["ad_copy"].items() if isinstance(v, str)]
     seen = set()
     for where, text, spoken in lines:
         for what, fix in machine_marks(text or "", spoken):
@@ -160,7 +164,9 @@ def summary(s):
 def main(a):
     if len(a) == 2 and a[0] == "--text":
         s = score_hook(a[1])
-        print(f"{summary(s)}: " + ", ".join(f"{k} {v}" for k, v in s["parts"].items()) + "".join(f"\n  {n}" for n in s["notes"]))
+        print("drafting (truth and picture words not checked): "
+              + ", ".join(f"{k} {'not checked' if v is None else v}" for k, v in s["parts"].items())
+              + "".join(f"\n  {n}" for n in s["notes"]))
         for what, fix in machine_marks(a[1]):
             print(f"  {what}: {fix}")
         return 0

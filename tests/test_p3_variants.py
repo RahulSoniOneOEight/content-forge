@@ -268,7 +268,7 @@ def test_hook_b_is_not_made_unless_its_picture_fits(run, rec, why):
 def test_hook_b_changes_only_the_headline_and_the_first_line(run, monkeypatch):
     asked = []
 
-    def read(r, lines, rec, lang, work):
+    def read(r, lines, rec, lang, work, only_engine=None):
         asked.append((lines[0], rec))
         y = 0.3 * np.sin(2 * np.pi * 500 * np.arange(int(1.5 * SR)) / SR).astype(np.float32)
         l = {**line(1, lines[0]["text"], 0.15, 1.65), "say": lines[0]["say"], "wps": 2.0, "tempo": 1.0, "y": y}
@@ -335,3 +335,13 @@ def test_the_real_pack_moves_with_its_clip_in_every_version():
     plan = {"assets": [{"id": "A08", "shot": "SH04", "layer": "L2 Product"}]}
     short = variants.retimed_recipe(rec, plan, [{"id": "SH04", "start": 0, "end": 2, "was": (8, 12)}])
     assert short["assets"]["A08"]["pack"]["in"] == 1.0 and short["assets"]["A08"]["pack"]["out"] == 2.0
+
+
+def test_cut_music_keeps_the_ending_when_the_beat_gap_is_short():
+    """The cut must never trim the end of the track: extra length is taken before the tail, the ending stays."""
+    y = (np.arange(1000, dtype=np.float32) + 1).reshape(-1, 1)
+    beats = [i * 1.0 for i in range(11)]
+    out = variants.cut_music(y, beats, 600, 4.0, 100)  # 10 s -> 6 s at 100 Hz; turns at 4 s; beats 1 s apart
+    assert out.shape == (600, 1)
+    assert np.array_equal(out[400:560, 0], y[800:960, 0])  # tail kept from the cut beat to the end (before the 0.3 s fade)
+    assert out[-1, 0] == 0  # soft close only touches the last 0.3 s

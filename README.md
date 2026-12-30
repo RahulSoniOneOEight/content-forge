@@ -158,6 +158,7 @@ python tools/validate.py <run> [<file>]            steps done, errors, where to 
 python tools/fetch_kit.py <run> <K01> <url>        save a logo, pack photo or product image to the brand kit
 python tools/kit_check.py <run>                    check the brand kit files and colours
 python tools/hook_score.py <run>                   hook scores and wording warnings
+python tools/check_facts.py <run>                  fetch each fact's source page and look for its quoted wording
 python tools/probe.py <run>                        can each stock shot be found?
 python tools/storyboard.py <run>                   one frame per shot and the board
 python tools/render_plan.py <run>                  build plan.md
